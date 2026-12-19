@@ -1,13 +1,14 @@
+import {archerDefaults} from './performance.mjs?v=plan1'
 import {setupBrief} from './brief.mjs?v=brief1'
-import {fuelPlan} from './fuel.mjs?v=warn2'
+import {fuelPlan} from './fuel.mjs?v=plan1'
 import {flank,evaluateProximity,groupAlerts,nextAlert} from './proximity.mjs?v=dash1'
 import {editor} from './edit-route.mjs?v=bay4'
 let routeEditor
-import {candidates,stationsFor,terrainCheck,rank} from './suggest.mjs?v=dash1'
+import {planRows,levels,stationsFor,compareLevels,rank} from './suggest.mjs?v=plan1'
 import {landmarks,glyphs} from './landmarks.mjs?v=near3'
-import {calls} from './radio.mjs?v=pattern2'
-import {radioPanel} from './radio-panel.mjs?v=pattern3'
-import {pattern,withArrival,withDeparture,demoRunway} from './pattern.mjs?v=pattern4'
+import {calls} from './radio.mjs?v=plan1'
+import {radioPanel} from './radio-panel.mjs?v=plan1'
+import {pattern,withArrival,withDeparture,demoRunway} from './pattern.mjs?v=plan1'
 let drill=null,returnAt=0
 import {nearest,tone,tones,readout,sameLayer} from './nearest.mjs?v=dash1'
 import {sections} from './sections.mjs?v=dash1'
@@ -17,7 +18,7 @@ import {drawVolumes,palette} from './volumes.mjs?v=dash1'
 import {airPaths,chaseScale,stations,meters,perspective} from './airpath.mjs?v=warn1'
 import {drawAircraft} from './aircraft.mjs'
 let camera,mode='chase',course=0,airspaceTimer,airspacePopup
-import {locationAt,profile,reminders,offset,glide} from './model.mjs?v=pattern2'
+import {locationAt,profile,reminders,offset,glide} from './model.mjs?v=plan1'
 let fields,airspace,runways,original,prof,events=[],labels=[],cfg,runwayPairs=[],miniPath=[]
 const collection=features=>({type:'FeatureCollection',features})
 const line=coordinates=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates}})
@@ -169,8 +170,8 @@ function placeLabels({width:w,height:h,center},route,boxes){
   if(route)boxes.push([w/2-65,h/2-41,w/2+65,h/2+40])
   boxes.push([0,0,compact?116:159,compact?82:109],[w-(compact?226:262),0,w,100],[w-130,h-118,w,h])
   const nearCenter=p=>Math.abs(p[0]-center[0])+Math.abs(p[1]-center[1])
-  const all=[...pins,...ridgePins,...labels].map(mark=>({mark,pos:mark.getLngLat().toArray()}))
-  all.sort((a,b)=>nearCenter(a.pos)-nearCenter(b.pos))
+  const all=[...wxPins,...pins,...ridgePins,...labels].map(mark=>({mark,pos:mark.getLngLat().toArray()}))
+  all.sort((a,b)=>Number(wxPins.includes(b.mark))-Number(wxPins.includes(a.mark))||nearCenter(a.pos)-nearCenter(b.pos))
   for(const {mark,pos} of all){
     const el=mark.getElement(),{x,y}=map.project(pos),offset=mark.getOffset()
     const half=Math.min(170,el.textContent.length*(compact?3.3:3.8)+8)
@@ -322,7 +323,7 @@ function tick(now){
   if(follow&&!flat)tuneMotion(now)
   camera.advance(now)
   if(playing){
-    const next=d+Math.max(0,Math.min(100,now-last))*cfg.gs*(drill?10:Number($('speed').value))/3600000
+    const next=d+Math.max(0,Math.min(100,now-last))*(prof.valid&&prof.at?prof.at(d).gs:cfg.gs)*(drill?10:Number($('speed').value))/3600000
     const call=radio.stopAt(d,next)
     if(call!=null)pause()
     seek(call??next)
@@ -332,7 +333,7 @@ function tick(now){
   }else if(queuedDistance!==null)seek(queuedDistance)
   else if(follow&&!flat&&total)positionCamera(locationAt(points,d))
 }
-$('plan').onsubmit=e=>{e.preventDefault();preview()}
+$('previewOnly').onclick=()=>preview()
 $('reverse').onclick=()=>{$('route').value=$('route').value.trim().split(/\s+/).reverse().join(' ');preview()}
 $('slider').oninput=e=>scrub(total*e.target.value/10000)
 $('overview').onclick=overview
@@ -399,7 +400,7 @@ async function init(){
   })
 }
 import {sample,warm} from './height.js?v=air6'
-import {envelope} from './model.mjs?v=pattern2'
+import {envelope} from './model.mjs?v=plan1'
 const airModes=['3D + ground','Ground','3D','Off']
 let fitAir=false
 $('fitAir').onclick=()=>{
@@ -476,7 +477,7 @@ function showAirspace(){
 function setupLayers(){
   landmarks(map,$("landmarks"))
   const colors=palette
-  for(const id of ['air','ring','pattern','proximity','glideArea'])map.addSource(id,{type:'geojson',data:collection([]),tolerance:.05})
+  for(const id of ['air','ring','pattern','proximity','glideArea','wxPoints'])map.addSource(id,{type:'geojson',data:collection([]),tolerance:.05})
   for(const [id,color] of Object.entries(colors)){
     const filter=['==',['get','CLASS'],id]
     const regular=['all',filter,['!=',['get','EXCLUSION'],'1']]
@@ -495,6 +496,8 @@ function setupLayers(){
     }
   }
   map.addLayer({id:'glideArea',type:'fill',source:'glideArea',paint:{'fill-color':'#b6f790','fill-opacity':.095}},'groundHalo')
+  map.addLayer({id:'wxPoints',type:'circle',source:'wxPoints',paint:{'circle-radius':8,
+    'circle-stroke-color':'#101b2a','circle-stroke-width':2,'circle-color':['get','color']}})
   map.addLayer({id:'proximity',type:'line',source:'proximity',paint:{'line-width':4,'line-color':['case',['==',['get','level'],2],'#ff4f58','#ffb044']}})
   $('airMode').onclick=()=>{
     airMode=flat?(airMode==='Off'?airModes[0]:'Off'):airModes[(airModes.indexOf(airMode)+1)%airModes.length]
@@ -624,7 +627,7 @@ $('backRoute').onclick=()=>{
   seek(Math.min(total,returnAt))
 }
 function readSettings(){
-  const cfg={}
+  const cfg={climbMode:$('climbMode').value}
   for(const el of document.querySelectorAll('#settings input')){
     if(!el.value||!el.checkValidity())el.value=el.defaultValue
     cfg[el.id]=Number(el.value)
@@ -633,10 +636,11 @@ function readSettings(){
 }
 function refresh(){
   if(!total)return
+  clearTimed()
   const prev=cfg
   cfg=readSettings()
   if(drill)cfg.gs=80
-  const rebuild=!drill&&points.some(p=>p.gate)&&(prev.gs!==cfg.gs||prev.climbRate!==cfg.climbRate)
+  const rebuild=!drill&&points.some(p=>p.gate)&&['climbMode','climbGS','climbRate','tailwind','hot'].some(k=>prev?.[k]!==cfg[k])
   if(rebuild){
     routeEditor?.close()
     pause()
@@ -672,7 +676,10 @@ function showEvents(){
   }
   if(!$('list').children.length)$('list').textContent='No displayed cues ≠ clear airspace.'
 }
-$('settings').onchange=()=>{clearComparison();refresh();updateHUD(true)}
+$('settings').onchange=e=>{
+  if(e.target.id==='speed')return
+  climbUI();clearComparison();refresh();updateHUD(true)
+}
 function viewEnd(arrival){
   const p=arrival?points.find(v=>v.pattern):points[0]
   if(!p||drill)return
@@ -738,18 +745,27 @@ function paintRing(arcs,path){
   else for(const arc of arcs)L.polyline(arc.geometry.coordinates.map(latlon),style).addTo(glideLayer)
 }
 let aircraftName='C172S example'
-const aircraftFields=['ratio','glideSpeed','climbRate','gs','fpm','climbBurn','cruiseBurn','descentBurn','taxi']
+const aircraftFields=['ratio','glideSpeed','climbRate','climbGS','gs','descentGS','patternGS','fpm','climbBurn','cruiseBurn','descentBurn','taxi']
 for(const id of aircraftFields){
   const el=$(id),input=el.cloneNode(false),label=document.createElement('label')
   input.id='custom-'+id;input.value='';input.required=true
   label.textContent=el.parentNode.firstChild.textContent;label.append(input);$('airInputs').append(label)
   el.addEventListener('input',()=>{aircraftName='Edited example';$('airLabel').textContent=aircraftName})
 }
-for(const key of ['use172','useCustom'])$(key).onclick=()=>{
-  const custom=key==='useCustom'
+for(const key of ['use172','usePA','useCustom'])$(key).onclick=()=>{
+  const custom=key==='useCustom',pa=key==='usePA'
   if(custom&&aircraftFields.some(id=>!$('custom-'+id).reportValidity()))return
-  for(const id of aircraftFields)$(id).value=custom?$('custom-'+id).value:$(id).defaultValue
-  aircraftName=custom?($('airNameInput').value.trim()||'Custom')+' · demo':'C172S example'
+  for(const id of aircraftFields)$(id).value=custom?$('custom-'+id).value:pa?archerDefaults[id]:$(id).defaultValue
+  for(const opt of $('climbMode').options){
+    opt.hidden=opt.disabled=opt.value!=='manual'&&(custom||opt.value!==(pa?'archer':'vy'))
+  }
+  $('climbMode').value=custom?'manual':pa?'archer':'vy'
+  $('airDesc').textContent=custom?'Your GS and fuel settings.':pa?
+    'PA-28-181 Archer II · Vy 76 KIAS · glide ~8:1 at 76 KIAS · 115 kt cruise GS · 15 / 10.5 / 7.5 GPH examples.':
+    'C172S · Vy table · 9:1 at 68 KIAS · 110 kt cruise GS · 9 / 7 GPH cruise / descent.'
+  $('hot').value=$('tailwind').value=0
+  climbUI()
+  aircraftName=custom?($('airNameInput').value.trim()||'Custom')+' · demo':pa?'PA-28-181 Archer II':'C172S example'
   $('airLabel').textContent=aircraftName
   $('usable').value=''
   $('airNote').textContent='Applied. Set starting usable fuel in Fuel. Verify reserve and POH.'
@@ -787,7 +803,10 @@ function updateHUD(force=false){
   $('alert').classList.toggle('caution',alert?.level===1)
   const msl=prof.valid?Math.round(alt):'—'
   const leg=points.find(v=>!v.curve&&v.at>d)||points.at(-1)
-  $('stats').textContent=msl+' ft MSL · '+cfg.gs+' kt · '+Math.round(d/cfg.gs*60)+' min · '+(leg.at-d).toFixed(1)+' NM to '+leg.id
+  const stage=prof.valid&&prof.at?prof.at(d):null
+  const pace=stage?stage.phase+' · '+(stage.ias?Math.round(stage.ias)+' KIAS · ':'')+Math.round(stage.gs)+' kt GS':cfg.gs+' kt GS'
+  $('stats').textContent=prof.valid?msl+' ft MSL · '+pace+' · '+Math.round(stage?.minutes??d/cfg.gs*60)+' min · '+(leg.at-d).toFixed(1)+' NM to '+leg.id:'Profile unavailable · check Flight plan'
+  if(stage&&departureUTC!=null)$('stats').textContent+=' · '+stamp(departureUTC+stage.minutes*60000).slice(-6)
   if(prof.valid&&Number.isFinite(ground)&&d>.1&&total-d>.1&&ground>alt+50)$('stats').textContent+=' · BELOW DEM'
   if(force||!playing||now-prevRing>480){
     prevRing=now
@@ -936,6 +955,13 @@ function refreshChart(fit=false){
     const node=document.createElement('span');node.textContent=e.label
     L.circleMarker(latlon(locationAt(points,e.at)),{radius:5,color:'#532b00',fillColor:'#ffb849',fillOpacity:1}).bindTooltip(node).addTo(overlay)
   }
+  for(const m of timedMarks){
+    if(!m.level)continue
+    const tip=node('span','WX · '+m.detail)
+    const color=wxColor(m)
+    L.circleMarker(latlon(m.pos),{radius:8,weight:2,color:'#121b28',fillColor:color,fillOpacity:1})
+      .bindTooltip(tip).addTo(overlay)
+  }
   dot=L.circleMarker(latlon(locationAt(points,Math.min(d,total))),{radius:8,color:'#10253b',fillColor:'#ffcc37',fillOpacity:1}).addTo(overlay)
   if(fit)$('fitChart').click()
 }
@@ -946,7 +972,7 @@ function setFollow(on){
 $('fitChart').onclick=()=>{setFollow(false);chart.fitBounds(chartPath.getBounds(),{padding:[25,30],maxZoom:12,animate:false})}
 $('lock').onclick=()=>{setFollow(!lockChart);if(lockChart)chart.setView(dot.getLatLng(),11)}
 $('closeChart').onclick=()=>{toggleChart(false);$('miniToggle').focus()}
-import {nearCases,terrainWarnings,bravo,parseIce,iceWarnings} from './risk.mjs?v=pattern3'
+import {nearCases,terrainWarnings,bravo,parseIce,iceWarnings} from './risk.mjs?v=plan1'
 let danger={events:[],lines:[]},baseAlert="",flankMissing=false
 let epoch=0,profileRevision=0, samples=[],ice=[],checked=false,risks=[]
 async function scan(){
@@ -998,7 +1024,7 @@ function publishRisks(){
   }
   const b=checks.filter(e=>e.kind==='B')
   const gate=points.find(v=>v.gate)
-  const reason=gate&&prof.altitude(gate.at)<gate.gate?'Climb gate not met · check altitude & rates':
+  const reason=prof.unsupported?'Vy table: sea level to 12,000 ft only · use manual':gate&&prof.altitude(gate.at)<gate.gate?'Climb gate not met · check altitude & rates':
     cfg.alt<Math.max(fields[points[0].id]??0,prof.goal??0)?'Cruise below field or target · edit profile':'Climb and descent do not fit · edit profile'
   const warning=!prof.valid?reason:out.length?out.length+' low/negative terrain margins':total>500?'DEM off >500 NM':incomplete?'Terrain incomplete':danger.events.length?danger.events.length+' proximity flags':'Sampled only · no obstacles'
   const items=[...risks,...b].sort((a,b)=>a.at-b.at)
@@ -1019,6 +1045,8 @@ function publishRisks(){
       $('riskList').append(a)
     }
   }
+  if(!drill&&!incomplete&&!out.length&&prof.top>0)checks.push({at:prof.top,label:'TOC · plan',kind:'TOC'})
+  phaseCard(incomplete||out.length>0)
   events=[...checks,...risks.filter(e=>e.kind!=='PROX'),...out].sort((a,b)=>a.at-b.at)
   if(drill)$('profile').textContent=drill.code+' · '+drill.name+' '+drill.r+' · '+drill.afe+' ft AFE demo'
   else if(!prof.valid)$('profile').textContent=reason+' · TOD & glide off'
@@ -1048,6 +1076,7 @@ import {decode} from './weather.mjs'
 let compareJob=0
 function clearComparison(){
   compareJob++
+  forecastJob?.abort()
   $('results').replaceChildren()
   $('compare').disabled=false
 }
@@ -1064,69 +1093,208 @@ function syncDraft(){
 $('route').oninput=()=>{clearComparison();syncDraft()}
 $('useReports').onchange=clearComparison
 const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
-$('compare').onclick=async()=>{
-  if(!db)return
+import {loadForecasts,timedWeather,stamp} from './forecast.mjs?v=plan1'
+let forecastJob,wxPins=[],timedMarks=[],departureUTC=null
+function takeoff(){
+  const t=$('departureTime').value
+  return t?Date.parse(t+($('timeZone').value==='utc'?'Z':'')):null
+}
+function updateTime(){
+  clearComparison()
+  const t=takeoff()
+  if(departureUTC!==null&&t!==departureUTC){clearTimed();if(chart)refreshChart();updateHUD(true)}
+  const zone=$('timeZone').value==='utc'?'UTC':Intl.DateTimeFormat().resolvedOptions().timeZone
+  $('timeHint').textContent=zone+(Number.isFinite(t)?' · '+stamp(t):' · set time for hourly forecasts')
+  $('wxMode').textContent=t==null?'Check nearby station reports':'Check surface forecast at each ETA'
+  $('wxPrivacy').textContent=t==null?'Up to 7 station IDs sent to NWS. Not a forecast.':'Sends rounded route samples (0.01°) to NWS on Plan. No winds aloft or flight-level forecast.'
+}
+function clearTimed(){
+  for(const pin of wxPins)pin.remove()
+  wxPins=[];timedMarks=[];departureUTC=null
+  map?.getSource('wxPoints')?.setData(collection([]))
+  $('wxAlong').replaceChildren()
+  $('wx').textContent='WX'
+}
+const wxColor=m=>m.level<0?'#97a2b3':m.level===2?'#ff4753':'#ffad33'
+function useTimed(row,t){
+  clearTimed()
+  if(t==null||!prof.valid)return
+  departureUTC=t
+  const panel=$('wxAlong')
+  timedMarks=row.wx.marks??[]
+  const flags=timedMarks.filter(m=>m.level!==0)
+  map.getSource('wxPoints').setData(collection(flags.map(m=>({type:'Feature',
+    geometry:{type:'Point',coordinates:m.pos},properties:{color:wxColor(m)}}))))
+  $('wx').textContent='WX'+(flags.length?' · '+flags.length:'')
+  panel.append(node('b','In view · '+stamp(t)+' → '+stamp(t+prof.at(total).minutes*60000)))
+  panel.append(node('p',timedMarks.length?'NWS hourly surface forecast · sampled at ETA. Red: storms, winter or visibility. Amber: wind or precipitation. Gray: unknown. Not a briefing.':'Hourly forecasts off.'))
+  for(const m of timedMarks){
+    const button=node('button',m.at.toFixed(1)+' NM · '+m.detail)
+    button.className='forecast severity'+m.level
+    button.onclick=()=>{pause();closePane();follow=true;seek(m.at)}
+    panel.append(button)
+    if(!m.level)continue
+    const pin=marker('pin wxMarker severity'+m.level,'WX · '+m.summary,m.pos,{offset:[0,-29]})
+    pin.getElement().title=m.detail
+    pin.getElement().onclick=()=>{$('wx').click();button.scrollIntoView({block:'nearest'})}
+    wxPins.push(pin)
+  }
+  if(chart)refreshChart()
+  updateHUD(true)
+}
+for(const id of ['departureTime','timeZone'])$(id).oninput=updateTime
+updateTime()
+let plannerMode='route'
+function chooseMode(pair){
+  clearComparison()
+  plannerMode=pair?'airports':'route'
+  $('ownRoute').setAttribute('aria-pressed',!pair)
+  $('twoFields').setAttribute('aria-pressed',pair)
+  $('ownInputs').hidden=$('route').disabled=pair
+  $('pairInputs').hidden=$('airportFrom').disabled=$('airportTo').disabled=!pair
+  $('planHint').textContent=pair?'Compare direct and offset routes · 10–250 NM.':'Keep your fixes. Compare cruise levels on this route.'
+  $('compare').textContent=pair?'Build flight plans':'Plan my route'
+  if(pair){
+    const ids=$('route').value.trim().split(/\s+/)
+    $('airportFrom').value=ids[0]
+    $('airportTo').value=ids.at(-1)
+  }
+}
+$('ownRoute').onclick=()=>chooseMode(false)
+$('twoFields').onclick=()=>chooseMode(true)
+for(const id of ['airportFrom','airportTo','levelFamily'])$(id).oninput=clearComparison
+function climbUI(){
+  const vy=$('climbMode').value==='vy',archer=$('climbMode').value==='archer'
+  for(const id of ['climbRate','climbGS'])$(id).parentElement.hidden=vy||archer
+  $('climbBurn').parentElement.hidden=vy
+  $('tailwind').parentElement.hidden=!vy&&!archer
+  $('hot').parentElement.hidden=!vy
+  $('archerNote').hidden=!archer
+  $('vyNote').hidden=!vy
+}
+climbUI()
+function climbSummary(p){
+  if(!p.climb)return 'No climb modeled'
+  const first=p.at(0),last=p.climb.at(p.top)
+  const speed=p.climb.poh?'Vy '+Math.round(first.ias)+(Math.round(last.ias)===Math.round(first.ias)?'':' → '+Math.round(last.ias))+' KIAS':Math.round(first.gs)+' kt GS'
+  return speed+' · '+Math.round((p.altitude(p.top)-p.altitude(0))/p.climb.minutes)+' fpm avg'
+}
+function phaseCard(hold){
+  const card=$('phaseCard')
+  card.hidden=!!drill||!prof.valid
+  if(card.hidden)return
+  const trip=prof.at(total)
+  const line=(title,text)=>{const el=node('div','');el.append(node('b',title),node('span',text));return el}
+  card.replaceChildren(line('In view',points[0].id+' → '+points.at(-1).id+' · '+Math.round(trip.minutes)+' min'),
+    line('Climb',climbSummary(prof)),line('Cruise',fmt(cfg.alt)+' ft · '+cfg.gs+' kt GS'),
+    line('Descent',prof.tod==null?'No target':cfg.descentGS+' kt GS · '+cfg.fpm+' fpm'))
+  const links=node('div','')
+  for(const [label,dist] of [['TOC',prof.top],['TOD',prof.tod]]){
+    if(dist==null||dist<=0||dist>=total)continue
+    const btn=node('button',label+(hold?' · withheld':' · '+dist.toFixed(1)+' NM'))
+    btn.disabled=hold
+    btn.onclick=()=>{pause();closePane();follow=true;seek(dist)}
+    links.append(btn)
+  }
+  card.append(links,node('small',hold?'Check terrain in Risk review.':'Distances from departure · simulated, no takeoff roll.'))
+}
+$('plan').onsubmit=async e=>{
+  e.preventDefault()
+  if(!db||!map?.getSource('route')){ $('results').textContent='Still loading. Try again in a moment.';return }
   pause()
   clearComparison()
   const job=compareJob,active=()=>job===compareJob,results=$('results')
   $('compare').disabled=true
   try{
-    const idsInBox=$('route').value.trim().split(/\s+/)
-    const plan=parse(idsInBox[0]+' '+idsInBox.at(-1),db)
-    const rows=candidates(plan[0].id+' '+plan.at(-1).id,db,fields)
-    const settings={}
-    for(const input of document.querySelectorAll('#settings input')){
-      if(!input.value||!input.checkValidity())throw Error('Check the flight profile values.')
-      settings[input.id]=Number(input.value)
+    $('error').textContent=''
+    const text=plannerMode==='route'?$('route').value:$('airportFrom').value.trim()+' '+$('airportTo').value.trim()
+    const rows=planRows(text,plannerMode,db,fields)
+    for(const input of document.querySelectorAll('#settings input,#fuelPanel input')){
+      if(input.parentElement.hidden)continue
+      if((input.id!=='usable'&&!input.value)||!input.checkValidity())throw Error('Check Flight profile and Fuel inputs.')
     }
+    const settings=readSettings(),alts=levels(settings,$('levelFamily').value)
     for(const row of rows){
       row.points=terminalLegs(row.points,settings)
       row.nm=row.points.at(-1).at
+      if(row.nm>500)throw Error('Over 500 NM with terminal legs. Split the trip.')
     }
-    const ids=stationsFor(rows,db,fields),obs=new Map()
-    const reports=$('useReports').checked?Promise.all(ids.map(async id=>{
+    const departure=takeoff(),timed=departure!=null,weather=$('useReports').checked
+    if(timed&&(!Number.isFinite(departure)||departure<Date.now()-60000))throw Error('Choose a future takeoff or clear the time for current reports.')
+    const ids=timed?[]:stationsFor(rows,db,fields),obs=new Map()
+    const reports=weather&&!timed?Promise.all(ids.map(async id=>{
       try{
         const res=await fetch('https://api.weather.gov/stations/'+id+'/observations/latest',{signal:AbortSignal.timeout(8500)})
         if(res.ok)obs.set(id,(await res.json()).properties)
       }catch{/* Missing reports are explicit review flags. */}
     })):Promise.resolve()
     const measured=[]
-    for(const row of rows){
+    for(const [i,row] of rows.entries()){
       if(!active())return
-      results.textContent='Checking '+(measured.length+1)+' / '+rows.length+' · terrain & airspace…'
-      measured.push(await terrainCheck(row,settings,fields,airspace,warm,sample,active))
+      results.textContent='Checking '+(i+1)+' / '+rows.length+' · terrain & airspace…'
+      measured.push(...await compareLevels(row,settings,alts,fields,airspace,warm,sample,active,fuel))
     }
     if(!active())return
-    results.textContent='Checking station reports…'
-    await reports
+    if(timed){
+      forecastJob=new AbortController()
+      const timeout=AbortSignal.timeout(24000)
+      results.textContent='Matching hourly forecasts to flight times…'
+      const grids=weather?await loadForecasts(rows,AbortSignal.any([forecastJob.signal,timeout]),(n,count)=>{
+        if(active())results.textContent='Checking NWS surface forecasts · '+n+' / '+count
+      }):null
+      if(!active())return
+      for(const r of measured)if(r.valid){
+        r.checkpoints=rows.find(v=>v.route===r.route).checkpoints
+        r.forecast=grids?timedWeather(r,grids,departure):{issues:[],missing:true,notes:[]}
+      }
+    }else{
+      results.textContent='Checking station reports…'
+      await reports
+    }
     if(!active())return
-    const ranked=rank(measured,obs)
-    const first=ranked[0].cautions.length?null:ranked[0]
-    results.replaceChildren(node('p',settings.alt+' ft MSL · '+settings.gs+' kt · '+(first?'First to review: '+first.label:'Comparison only · no suggestion. Review data gaps and flags.')))
-    results.append(node('small','Nominal margins outside the first/last 2 NM. Terrain every 0.1 NM, center and ±0.5 NM. WX: '+($('useReports').checked?'nearby stations may substitute for endpoints (e.g. KDVO near O69); not runway conditions':'off')+'.'))
-    for(const r of ranked){
+    const ranked=rank(measured.filter(r=>r.valid),obs)
+    if(!ranked.length)throw Error('No level fits the climb, descent and runway gates. Check the profile, cruise filter or trip length.')
+    const seen=new Set()
+    const options=ranked.filter(r=>{
+      if(plannerMode==='route')return true
+      if(seen.has(r.route))return false
+      seen.add(r.route);return true
+    })
+    results.replaceChildren(node('b',measured.length+' profiles checked · '+(plannerMode==='route'?'fixes kept':'best fit per route')))
+    results.append(node('small','Drafts only · verify magnetic course, VFR altitude and cloud clearance per leg. Min gap: center and ±0.25 / 0.5 NM, excluding first & last 2 NM. No obstacles, TFR or winds aloft. '+(!weather?'WX off.':timed?'NWS hourly surface forecasts only.':'Nearby stations may substitute.')))
+    if(options.every(r=>r.cautions.length))results.append(node('strong','All drafts have flags or gaps. No recommendation.'))
+    for(const r of options){
       const card=node('article','')
-      const title=node('b',r.label+' / '+r.nm.toFixed(1)+' NM')
-      card.append(title,node('code',r.route))
-      const estimate=fuelPlan(profile(r.points,fields,settings),r.nm,settings.gs,fuel)
+      const title=node('b',fmt(r.alt)+' ft MSL · '+r.nm.toFixed(1)+' NM · '+r.label)
+      card.append(title,node('code',r.route),node('div',climbSummary(r.p)))
+      if(!r.missing&&r.low>=500&&!r.negative)card.append(node('div','TOC '+r.p.top.toFixed(1)+' · TOD '+r.p.tod.toFixed(1)+' NM from start'))
+      const estimate=r.estimate
       if(estimate)card.append(node('div',Math.round(estimate.minutes)+' min · '+estimate.burn.toFixed(1)+' gal trip · '+estimate.required.toFixed(1)+' incl. reserve'+(estimate.margin<0?' · SHORT':'')))
       card.append(node('div','Peak '+fmt(r.peak)+' ft MSL · min gap '+(r.valid?fmt(r.low):'—')+' ft'))
       card.append(node('div','B/C/D: '+([...new Set(r.entries.map(e=>e.label.split(' · ').at(-1)))].join(', ')||'none modeled')))
+      if(timed)card.append(node('div','ETA '+stamp(departure+r.p.at(r.nm).minutes*60000)))
       if(r.cautions.length)card.append(node('strong',r.cautions.join(' · ')))
       if($('useReports').checked){
         const details=node('details','')
-        details.append(node('summary','Station reports · '+(r.wx.notes.length||'none')))
+        details.append(node('summary',(timed?'Forecast at ETA · ':'Station reports · ')+(r.wx.notes.length||'none')))
         for(const note of r.wx.notes)details.append(node('p',note))
         card.append(details)
       }
-      const button=node('button','Preview this route')
+      const button=node('button','Review in 3D · '+fmt(r.alt)+' ft')
       button.onclick=()=>{
+        chooseMode(false)
+        $('alt').value=r.alt
         $('route').value=r.route
+        $('flightPanel').scrollTop=0
         preview()
-        if(total)overview()
+        if(total&&!$('error').textContent){
+          overview()
+          useTimed(r,departure)
+        }
       }
       card.append(button);results.append(card)
     }
+    results.scrollIntoView({block:'start'})
   }catch(e){if(active())results.textContent=e.message}
   finally{if(active())$('compare').disabled=false}
 }

@@ -334,9 +334,7 @@ main .paneTitle button.hidePanel:hover{border-color:#7496a9;background:#214054;c
   #chart .paneTitle b{display:none}
   #chart .chartActions button,#chart .hidePanel{padding-inline:4px;font-size:11px}
 }
-#suggestions{border:1px solid #365469;border-radius:9px;background:#102a3c;padding:9px}
-#suggestions>summary{color:#93f4df;font-weight:650}
-#suggestions small,#radioControls small{display:block}
+#plan small,#radioControls small{display:block}
 #results article{margin:10px 0;background:#071c2c;padding:10px;border-radius:8px;font-size:12px}
 #results code{color:#9ceede;display:block;white-space:normal;overflow-wrap:anywhere;margin:5px 0}
 #results strong{display:block;color:#ffb581}
@@ -416,3 +414,28 @@ main .paneTitle button.hidePanel:hover{border-color:#7496a9;background:#214054;c
 .pin.localNote{background:#362716eb;color:#ffe0a0;border:1px solid #d8ad6c}
 #draftNotice:not([hidden]){display:block;color:#ffcf8d;margin-top:10px}
 @media (pointer:coarse),(max-width:1100px){#routeEnds select,#patternPanel select{font-size:16px}}
+#planModes {background:#081928;border:1px solid #375269;border-radius:10px;gap:3px;padding:3px;margin:10px 0}
+#planModes button {padding:8px 4px;font-size:13px;border:0;background:none;color:#aec3cf}
+#planModes [aria-pressed=true]{color:#a1ffec;background:#1a4851}
+#plan small,#phaseCard small,#results small{font:12px/1.45 system-ui;color:#b7cbd9;display:block;margin:6px 0}
+#plan #compare{font-size:14px}
+#pairInputs[hidden],#phaseCard[hidden]{display:none}
+#pairInputs label{flex:1;min-width:0}
+#pairInputs input,#timeRow input{width:100%;min-width:0;background:#142d41;color:white;border:1px solid #416179;border-radius:7px;padding:7px;font:14px system-ui;color-scheme:dark}
+#pairInputs input{display:block;text-transform:uppercase;font:bold 16px monospace;margin-top:4px}
+#levelsLabel,#settings>label{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:6px 0}
+#levelsLabel select,#settings select{min-width:0}
+#results{scroll-margin-top:54px;font-size:13px;line-height:1.55;margin-top:10px}
+#results article:first-of-type{border-left:3px solid #84cadf}
+#phaseCard{padding:10px;background:#102b3c;border-radius:9px;border:1px solid #38637a}
+#phaseCard div{display:flex;gap:6px;justify-content:space-between;font:12px/1.8 system-ui}
+#phaseCard span{color:#a6f7ea;text-align:right}
+#phaseCard button{font-size:12px;padding:6px;margin-top:6px}
+#stats{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#wxAlong button{white-space:normal;text-align:left;width:100%;font:12px/1.5 system-ui;margin-bottom:5px}
+.severity2{background:#7c2632;color:#fff;border-color:#ff8992}
+.severity1{background:#5f380d;color:#ffe4ba;border-color:#ffbc58}
+.severity-1{background:#304158;color:#d9e1ed;border-color:#a8b8d0}
+#timeRow select{max-width:40%}
+#flightPanel{overscroll-behavior:contain}
+@media(max-width:420px){#plan button,#plan select{font-size:12px}#plan .row{gap:4px}#plan button{padding:9px 5px}}

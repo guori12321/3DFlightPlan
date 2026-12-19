@@ -1,4 +1,4 @@
-import {crossing,alternatives,weekBounds,variants} from './radio.mjs?v=pattern2'
+import {crossing,alternatives,weekBounds,variants} from './radio.mjs?v=plan1'
 const $=id=>document.getElementById(id)
 const el=(tag,text)=>{const node=document.createElement(tag);node.textContent=text;return node}
 export function radioPanel(jump,pause){

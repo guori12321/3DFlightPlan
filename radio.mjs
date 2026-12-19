@@ -1,4 +1,4 @@
-import {locationAt} from './model.mjs?v=pattern2'
+import {locationAt} from './model.mjs?v=plan1'
 // Short historical extracts. Linked records, not instructions to this flight.
 const archive={
   KRHV:{title:'NorCal departure · IFR',stamp:'16 May 2013 · 19:37:17 UTC',url:'ATC+Transcripts-Redacted.PDF&ID=40427804',

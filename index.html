@@ -7,11 +7,11 @@
 <title>3DFlightPlan · Fly it before you fly it</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.css">
 <link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./flight.css?v=pattern3">
+<link rel="stylesheet" href="./flight.css?v=plan1">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
-<script type="module" src="./app.js?v=dash1"></script>
+<script type="module" src="./app.js?v=plan1"></script>
 </head>
 <body>
 <header><strong><i>✈</i> 3DFlightPlan</strong><nav id="tools" aria-label="Flight planning">
@@ -70,16 +70,67 @@
 <section id="flightPanel">
 <div class="paneTitle"><b>Flight plan</b><button class="hidePanel" id="hidePlan">Hide plan</button></div>
 <details id="aircraft"><summary>Aircraft · <span id="airLabel">C172S example</span></summary>
-<p>Default: C172S example · 9:1 at 68 KIAS · 110 kt GS · 11 / 9 / 7 GPH. Verify against the specific POH and loading.</p>
-<div class="row"><button type="button" id="use172">Reset C172S</button><button type="button" id="useCustom">Apply my aircraft</button></div>
+<p id="airDesc">C172S · Vy table · 9:1 at 68 KIAS · 110 kt cruise GS · 9 / 7 GPH cruise / descent.</p>
+<small>Examples only. Check the aircraft POH, weight and conditions.</small>
+<div class="row"><button type="button" id="use172">C172S</button><button type="button" id="usePA">PA-28 Archer II</button></div>
+<details><summary>Custom aircraft</summary><button type="button" id="useCustom">Apply my aircraft</button>
 <label>Aircraft name<input id="airNameInput" maxlength="16" placeholder="My airplane"></label>
 <div class="grid" id="airInputs"></div>
-<small id="airNote">Fill all aircraft fields before applying. Custom settings last for this tab session only.</small></details>
+<small id="airNote">Fill all aircraft fields before applying. Custom settings last for this tab session only.</small></details></details>
+<div class="row" id="planModes">
+<button id="ownRoute" aria-pressed="true">My route</button><button id="twoFields" aria-pressed="false">Two airports</button></div>
 <form id="plan">
+<div id="ownInputs">
 <label for="route">ROUTE · US LOWER 48</label>
 <textarea id="route" required maxlength="1500" spellcheck="false" placeholder="Paste ForeFlight identifiers">KRHV VPCAL KLVK SALAD VPWAL KCCR SGD O69</textarea>
-<div class="row"><button class="primary">Preview route</button><button type="button" id="reverse">Reverse</button><button type="button" id="copy">Copy</button></div>
+<div class="row"><button type="button" id="previewOnly" title="Use current profile without planning or fetching weather">Quick view</button><button type="button" id="reverse">Reverse</button><button type="button" id="copy">Copy</button></div>
+</div>
+<div class="row" id="pairInputs" hidden>
+<label>FROM<input id="airportFrom" maxlength="6" placeholder="KRHV" disabled required></label>
+<label>TO<input id="airportTo" maxlength="6" placeholder="O69" disabled required></label>
+</div>
+<small id="planHint">Keep your fixes. Compare cruise levels on this route.</small>
+<label id="levelsLabel">Cruise MSL<select id="levelFamily">
+<option value="both">Compare 1,500–11,500 ft</option><option value="odd">Odd + 500 ft</option><option value="even">Even + 500 ft</option><option value="fixed">Use profile altitude</option>
+</select></label>
+<label for="departureTime">Takeoff · optional</label>
+<div class="row" id="timeRow"><input type="datetime-local" id="departureTime"><select id="timeZone" aria-label="Takeoff time zone"><option value="local">Device</option><option value="utc">UTC</option></select></div>
+<small id="timeHint"></small>
+<label><input type="checkbox" id="useReports" checked> <span id="wxMode">Check nearby station reports</span></label>
+<small id="wxPrivacy">Up to 7 station IDs sent to NWS. Not a forecast.</small>
+<button class="primary" id="compare">Plan my route</button>
 </form>
+<div role="alert" id="error"></div>
+<div id="results" role="status"></div>
+<div id="phaseCard" hidden></div>
+<details id="settings"><summary>Flight profile</summary>
+<label>Climb model<select id="climbMode"><option value="vy">C172S · Vy table</option><option value="archer" hidden disabled>Archer II · Vy demo</option><option value="manual">Manual · GS + rate</option></select></label>
+<small hidden id="archerNote">PA-28-181 Archer II · 76 KIAS Vy · illustrative ISA climb, not chart performance. 0–12,000 ft. Enter climb tailwind (+) / headwind (−). No takeoff roll. <a href="https://www.squadron2.com/wp-content/uploads/2025/03/PA-28-181-Archer-II-POH-.pdf#page=75" target="_blank" rel="noopener">Piper reference ↗</a></small>
+<small id="vyNote">C172S 2,550 lb · flaps up · full throttle · MSL approximates pressure altitude. SL–12,000 ft. Enter degrees above ISA and signed climb tailwind (+) or headwind (−). No takeoff roll. <a href="https://calaero.edu/wp-content/uploads/2023/05/Cessna_172SP_NavIII_POH_opt.pdf#page=173" target="_blank" rel="noopener">POH 5-7 ↗</a></small>
+<div class="grid">
+<label>Cruise ft MSL<input id="alt" type="number" min="0" max="18000" value="3500"></label>
+<label>Cruise GS kt<input id="gs" type="number" min="30" max="400" value="110"></label>
+<label>Descent fpm<input id="fpm" type="number" min="100" max="2000" value="500"></label>
+<label>End ft AFE<input id="target" type="number" min="0" max="5000" value="1000"></label>
+<label>Lead NM<input id="lead" type="number" min="1" max="30" value="7"></label>
+<label>Descent GS kt<input id="descentGS" type="number" min="30" max="400" value="100"></label>
+<label>Pattern GS kt<input id="patternGS" type="number" min="30" max="250" value="80"></label>
+<label>ISA + °C<input id="hot" type="number" min="0" max="40" value="0"></label>
+<label>Tailwind kt<input id="tailwind" type="number" min="-30" max="60" value="0"></label>
+<label>Climb GS kt<input id="climbGS" type="number" min="30" max="400" value="80"></label>
+<label>Climb fpm<input id="climbRate" type="number" min="100" max="3000" value="500"></label>
+<label>Glide kt<input id="glideSpeed" type="number" min="30" max="200" value="68"></label>
+<label>Glide : 1<input id="ratio" type="number" min="1" max="60" value="9" step=".1"></label>
+<label>Reserve ft<input id="reserve" type="number" min="0" max="5000" value="500"></label>
+<label>Glide wind kt<input id="wind" type="number" min="0" max="60" value="0"></label>
+<label>From °T<input id="from" type="number" min="0" max="360" value="0"></label>
+<label>Playback<select id="speed"><option>1</option><option>10</option><option selected>60</option><option>120</option></select> ×</label>
+</div>
+<div id="profile"></div>
+<small>Target over destination or at demo downwind, not assigned TPA. Glide: coarse DEM, headwind penalty only. No turns, drift or obstacles. Verify POH. Briefing points are not instructions.</small>
+</details>
+
+
 <small id="draftNotice" hidden>Preview your edited route to update runway choices.</small>
 <div id="routeEnds">
 <strong>Route ends · rehearsal</strong>
@@ -100,16 +151,7 @@
 <small>Standalone rehearsal · 80 kt · schematic turns, not a clearance. Side from runway snapshot where available. Check airport procedures, terrain, wind and ATC. O69 noise gates modeled; other local noise tracks omitted.</small>
 <p id="quiet" hidden>KRHV 31R: standalone drills omit Quiet One. Use View takeoff on a KRHV 31R route. <a href="https://files.santaclaracounty.gov/migrated/PilotInsert-RHV.pdf" target="_blank" rel="noopener">County noise diagram ↗</a></p>
 </details>
-<details id="suggestions"><summary>Suggest routes · two airports</summary>
-<p>Regional VFR rehearsal · 10–250 NM. Use the first and last airport in the box above. Intermediate fixes are excluded. Selected runway demos are included for matching endpoints.</p>
-<label><input type="checkbox" id="useReports" checked> Check latest nearby station reports</label>
-<small>Sends up to seven nearby station IDs to NWS. Elevation tiles disclose approximate areas. Not a forecast or flight briefing.</small>
-<button id="compare">Compare routes</button>
-<div id="results" role="status"></div>
-<p>Screening only: three terrain traces, B/C/D snapshot and sparse surface observations. No obstacles, TFRs, special-use airspace, winds aloft, cloud clearance or aircraft performance. Verify all routing and current conditions independently.</p>
-<a href="https://aviationweather.gov/" target="_blank" rel="noopener">Aviation Weather Center ↗</a>
-</details>
-<div role="alert" id="error"></div>
+
 <div id="layers">
 <label><input type="checkbox" id="B" checked>Bravo</label>
 <label><input type="checkbox" id="C" checked>Charlie</label>
@@ -123,10 +165,10 @@
 <small class="distanceKey"><span>Farther</span> · <span>≤500 ft / 0.5 NM</span> · <span>≤100 ft / 0.1 NM</span><br>Boundary proximity only, not clearance. Inside stays labeled.</small>
 <div id="limits">Tap dashed ground outlines for limits · ft MSL · not live</div>
 <details id="fuelPanel"><summary>Fuel · <span id="burnTotal">estimate</span></summary>
-<small>Example inputs · US gallons, GPH, constant GS. Replace with aircraft data. Starting fuel is usable gallons before taxi.</small>
+<small>Example inputs · US gallons, GPH. C172S Vy uses POH climb fuel instead of climb GPH. Replace with aircraft data. Starting fuel is usable gallons before taxi.</small>
 <div class="grid">
 <label>Usable gal<input type="number" id="usable" placeholder="Unknown" min="0" step="any"></label>
-<label>Taxi gal<input type="number" id="taxi" value="1" min="0" step="any"></label>
+<label>Start/taxi/TO gal<input type="number" id="taxi" value="1.4" min="0" step="any"></label>
 <label>Reserve min<input type="number" id="reserveMin" value="60" min="0" step="any"></label>
 <label>Climb GPH<input type="number" id="climbBurn" value="11" min="0.1" step="any"></label>
 <label>Cruise GPH<input type="number" id="cruiseBurn" value="9" min="0.1" step="any"></label>
@@ -136,6 +178,7 @@
 <small>Reserve uses cruise burn, not a regulatory check. No alternate, delays, leaning or wind correction beyond your GS. Standalone pattern uses 80 kt and includes taxi.</small>
 </details>
 <details id="wxPanel"><summary>Weather · clouds &amp; visibility</summary>
+<div id="wxAlong"></div>
 <p>NWS station observations · not forecasts. Heights ft AGL at station. BKN / OVC / VV set ceiling. VV = vertical visibility into obscuration, not fog depth. FG = fog, BR = mist. Fog and cloud tops unknown.</p>
 <div class="row"><input id="station" aria-label="Station ICAO" placeholder="KLVK" maxlength="4"><button id="wxAdd">Check</button></div>
 <button id="wxFetch">Load route METARs</button>
@@ -145,31 +188,12 @@
 </details>
 <details id="riskPanel"><summary>Risk review · <span id="riskCount">loading</span></summary>
 <div id="riskList"></div>
-<p>DEM center and ±0.25 / 0.5 NM, ~0.1 NM spacing up to 500 NM. No obstacle, continuous corridor, aircraft performance, TFR or live weather checks. Margins are visual filters, not minima. B/C/D FAA geometry snapshot · Oct 2026. Check current charts and NOTAMs.</p>
+<p>DEM center and ±0.25 / 0.5 NM, ~0.1 NM spacing up to 500 NM. No obstacle, continuous corridor, actual aircraft performance, TFR or live weather checks. Margins are visual filters, not minima. B/C/D FAA geometry snapshot · Oct 2026. Check current charts and NOTAMs.</p>
 <label>Freezing level ft MSL (optional)<input type="number" min="0" max="40000" step="100" id="freeze" placeholder="Unknown"></label>
 <p>Compare with moisture and temperature along your flight. Icing can occur outside marked areas. <a href="https://aviationweather.gov/gfa/?tab=ice" target="_blank" rel="noopener">AWC icing ↗</a> · <a target="_blank" rel="noopener" href="https://aviationweather.gov/api/data/gairmet?format=geojson&amp;hazard=ice">Open ICE GeoJSON ↗</a></p>
 <label>Import AWC ICE GeoJSON<input type="file" id="iceFile" accept=".json,.geojson,application/json"></label>
 <div id="iceStatus">No icing forecast loaded</div>
 </details>
-<details id="settings" open><summary>Flight profile</summary>
-<div class="grid">
-<label>Cruise ft MSL<input id="alt" type="number" min="0" max="18000" value="3500"></label>
-<label>GS kt<input id="gs" type="number" min="30" max="400" value="110"></label>
-<label>Descent fpm<input id="fpm" type="number" min="100" max="2000" value="500"></label>
-<label>End ft AFE<input id="target" type="number" min="0" max="5000" value="1000"></label>
-<label>Lead NM<input id="lead" type="number" min="1" max="30" value="7"></label>
-<label>Climb fpm<input id="climbRate" type="number" min="100" max="3000" value="500"></label>
-<label>Glide kt<input id="glideSpeed" type="number" min="30" max="200" value="68"></label>
-<label>Glide : 1<input id="ratio" type="number" min="1" max="60" value="9" step=".1"></label>
-<label>Reserve ft<input id="reserve" type="number" min="0" max="5000" value="500"></label>
-<label>Wind kt<input id="wind" type="number" min="0" max="60" value="0"></label>
-<label>From °T<input id="from" type="number" min="0" max="360" value="0"></label>
-<label>Playback<select id="speed"><option>1</option><option>10</option><option selected>60</option><option>120</option></select> ×</label>
-</div>
-<div id="profile"></div>
-<small>Target over destination or at demo downwind, not assigned TPA. Glide: coarse DEM, headwind penalty only. No turns, drift or obstacles. Verify POH. Briefing points are not instructions.</small>
-</details>
-
 <details><summary>Briefing list · estimated</summary><div id="list"></div>
 <small>First potential entry per area only. Check controlling facility, hours, exclusions, instructions and current charts. Not a call point or authorization. B requires clearance; establish two-way communications before C/D entry.</small></details>
 <details><summary>Formats &amp; map sources</summary>

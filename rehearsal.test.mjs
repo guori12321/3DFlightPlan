@@ -117,12 +117,12 @@ test('stale observations, unknown sky and fog never count as benign weather',()=
   assert.equal(wx('10SM').missing,true)
   assert.deepEqual(wx('1 1/2SM BR BKN009').issues,['TEST'])
 })
-test('three traces detect off-center ridges; missing data blocks a suggestion',async()=>{
+test('five traces detect off-center ridges; missing data blocks a suggestion',async()=>{
   const r=candidates('KRHV O69',db,fields)[0]
   const positions=[]
   const row=await terrainCheck(r,cfg,fields,[],async()=>{},p=>{positions.push(p);return positions.length===302?5000:0},()=>true)
   assert.equal(row.negative,true)
-  assert.equal(positions.length%3,0)
+  assert.equal(positions.length%5,0)
   row.wx=[]
   assert.ok(rank([row],new Map())[0].cautions.includes('weather gaps'))
   const gapped=await terrainCheck(r,cfg,fields,[],async()=>{},()=>NaN,()=>true)

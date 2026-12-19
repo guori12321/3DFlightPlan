@@ -1,4 +1,5 @@
-import {offset} from './model.mjs?v=pattern2'
+import {climbPlan} from './performance.mjs?v=plan1'
+import {offset} from './model.mjs?v=plan1'
 const rad=Math.PI/180
 const dist=([x,y],[u,v])=>60*Math.hypot((u-x)*Math.cos((y+v)*rad/2),v-y)
 export function track(raw){
@@ -127,14 +128,17 @@ export function withArrival(route,pair,side){
 }
 // Geometry gate only: no wind, takeoff roll or actual aircraft performance.
 // A tangent turn prevents an immediate backtrack for a fix behind the runway.
-export function withDeparture(route,pair,field,{gs,climbRate}){
+export function withDeparture(route,pair,field,cfg){
   const airport=route[0].id,r=pair[0][0]
   if(['KRHV','RHV'].includes(airport)&&r==='31R')return quietOne(route,pair)
   const start=pair[0].slice(1,3),end=pair[1].slice(1,3)
   const axis=direction(start,end),pet=airport==='O69'
   const gate=pet?1500:field+500
 
-  const length=Math.max(dist(start,end)+.8,(gate-field)*gs/(60*climbRate)+.01)
+  // Use the full band at a mid-band gate: one geometry across all compared
+  // cruise levels. A shorter final band climbs at least as fast in this model.
+  const climb=climbPlan(field,Math.ceil(gate/1000)*1000,cfg)
+  const length=Math.max(dist(start,end)+.8,(climb?.distanceAt(gate)??0)+.01)
   const exit=offset(start,axis,length),next=route[1].p
   const out=[{...route[0],p:start},{id:pet?'1,500 MSL gate':'Climb '+r,p:exit,noise:true,gate}]
   const change=direction(exit,next)-axis

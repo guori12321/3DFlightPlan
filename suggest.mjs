@@ -1,5 +1,6 @@
 import {parse} from './route.mjs'
-import {profile,reminders,locationAt} from './model.mjs?v=pattern2'
+import {profile,reminders,locationAt} from './model.mjs?v=plan1'
+import {fuelPlan} from './fuel.mjs?v=plan1'
 import {decode} from './weather.mjs'
 import {stations} from './airpath.mjs?v=warn1'
 import {sections} from './sections.mjs?v=dash1'
@@ -73,17 +74,36 @@ export function weatherFlags(row,obs,now=Date.now()){
   }
   return {notes,issues,missing:row.gaps||unknown.length>0||!row.wx.length}
 }
+export function planRows(text,mode,db,fields){
+  if(mode==='airports')return candidates(text,db,fields)
+  const points=parse(text,db),nm=points.at(-1).at
+  if(![points[0],points.at(-1)].every(v=>Number.isFinite(fields[v.id])))
+    throw Error('Use airports with known elevations at both ends, or choose Preview.')
+  if(nm>500)throw Error('Terrain comparison limited to 500 NM. Split the route or choose Preview.')
+  return [{points,nm,route:points.map(p=>p.id).join(' '),label:'Your route'}]
+}
+// Compare a family of illustrative levels, not a determination of legal altitude.
+export function levels(cfg,family){
+  if(family==='fixed')return [cfg.alt]
+  const levels=[]
+  for(let h=family==='even'?2500:1500;h<=11500;h+=family==='both'?1000:2000)levels.push(h)
+  return levels
+}
 export async function terrainCheck(row,cfg,fields,air,warm,sample,active){
-  const {points,nm}=row,p=profile(points,fields,cfg)
+  return (await compareLevels(row,cfg,[cfg.alt],fields,air,warm,sample,active))[0]
+}
+export async function compareLevels(row,cfg,alts,fields,air,warm,sample,active,fuel){
+  const {points,nm}=row
+  const traces=[]
   const samples=stations(points,.1)
-  let peak=-Infinity,low=Infinity,negative=false,missing=false
+  let peak=-Infinity,missing=false
   for(let i=0;i<samples.length;i+=40){
     if(!active())throw Error('Cancelled')
     const batch=[]
     for(let j=i;j<Math.min(i+40,samples.length);j++){
       const s=samples[j],a=samples[Math.max(0,j-1)].p,b=samples[Math.min(samples.length-1,j+1)].p
       const k=scale(s.p[1]),len=distance(a,b)||1
-      for(const side of [0,-.5,.5]){
+      for(const side of [0,-.25,.25,-.5,.5]){
         const pos=[s.p[0]-side*(b[1]-a[1])*60/(len*k),s.p[1]+side*(b[0]-a[0])*k/(len*60)]
         batch.push({pos,at:s.at,side})
       }
@@ -93,20 +113,29 @@ export async function terrainCheck(row,cfg,fields,air,warm,sample,active){
       const h=sample(pos)
       if(!Number.isFinite(h)){missing=true;continue}
       peak=Math.max(peak,h)
-      const margin=p.altitude(at)-h
-      if(margin<0&&(!side||Math.min(at,nm-at)>2))negative=true
-      if(Math.min(at,nm-at)>2)low=Math.min(low,margin)
+      traces.push({at,side,h})
     }
   }
-  const entries=reminders(points,air,p,0).filter(e=>e.entry!=null)
   const shelves=sections(points,air).filter(b=>!b.exclusion&&b.id==='B'&&b.floor!=null)
-  const close=shelves.some(b=>[b.lo,b.hi,p.top,p.tod].some(d=>d!=null&&d>=b.lo&&d<=b.hi&&b.floor-p.altitude(d)>=0&&b.floor-p.altitude(d)<=500))
-  return {...row,peak,low,negative,missing,valid:p.valid,close,entries}
+  return alts.map(alt=>{
+    const p=profile(points,fields,{...cfg,alt})
+    let low=Infinity,negative=false
+    for(const {at,side,h} of traces){
+      const margin=p.altitude(at)-h,terminal=Math.min(at,nm-at)<=2
+      if(margin<(Math.min(at,nm-at)<.6?-30:0)&&(!side||!terminal))negative=true
+      if(!terminal)low=Math.min(low,margin)
+    }
+    const entries=reminders(points,air,p,0).filter(e=>e.entry!=null)
+    const close=shelves.some(b=>[b.lo,b.hi,...p.breaks,p.tod,...points.map(v=>v.at)].some(d=>d!=null&&d>=b.lo&&d<=b.hi&&b.floor-p.altitude(d)>=0&&b.floor-p.altitude(d)<=500))
+    const estimate=fuel&&fuelPlan(p,nm,cfg.gs,fuel)
+    return {...row,alt,p,estimate,peak,low,negative,missing,valid:p.valid,close,entries}
+  })
 }
 export function rank(results,obs,now=Date.now()){
   return results.map(r=>{
-    const wx=weatherFlags(r,obs,now)
+    const wx=r.forecast??weatherFlags(r,obs,now)
     const cautions=[]
+    if(r.estimate?.margin<0)cautions.push('fuel short incl. reserve')
     if(!r.valid)cautions.push('profile does not fit')
     if(r.missing||!Number.isFinite(r.low))cautions.push('terrain gaps')
     if(r.valid&&r.negative)cautions.push('below sampled terrain')
@@ -115,7 +144,10 @@ export function rank(results,obs,now=Date.now()){
     if(r.close)cautions.push('near Bravo floor')
     if(wx.missing)cautions.push('weather gaps')
     if(wx.issues.length)cautions.push('WX review: '+wx.issues.join(', '))
-    const score=r.nm+4*r.entries.filter(e=>e.entry>0).length+Math.max(0,2000-r.low)/100
-    return {...r,wx,cautions,score}
-  }).sort((a,b)=>Number(!!a.cautions.length)-Number(!!b.cautions.length)||(a.cautions.length?a.nm-b.nm:a.score-b.score))
+    const score=r.nm+4*r.entries.filter(e=>e.entry>0).length+Math.max(0,2000-r.low)/100+(r.estimate?.burn??0)+(r.alt??0)/2000
+    const penalty=(!r.valid?1e6:0)+(r.missing||!Number.isFinite(r.low)?1e5:0)+(r.negative?50000:0)+
+      (r.estimate?.margin<0?30000:0)+(r.low<500?20000:0)+(r.entries.some(e=>e.kind==='B')?10000:0)+
+      (wx.issues.length?(wx.severity===2?15000:5000):0)+(r.close?2000:0)+(wx.missing?1000:0)
+    return {...r,wx,cautions,score:penalty+score}
+  }).sort((a,b)=>a.score-b.score)
 }

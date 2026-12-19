@@ -1,19 +1,9 @@
+import {stagedProfile} from './performance.mjs?v=plan1'
+export {stagedProfile as profile}
 export function locationAt(points,d){
   const i=points.findLastIndex((v,j)=>v.at<=d&&j<points.length-1)
   const a=points[i],b=points[i+1],f=(d-a.at)/(b.at-a.at)
   return a.p.map((x,k)=>x+(b.p[k]-x)*f)
-}
-export function profile(points,fields,{alt,gs,fpm,target,climbRate=500}){
-  const dest=points.at(-1),end=points.find(v=>v.pattern)||dest,start=fields[points[0].id],field=fields[dest.id]
-  const rate=fpm*60/gs, climb=climbRate*60/gs
-  const goal=field==null?null:field+target
-  const tod=goal==null?null:end.at-(alt-goal)/rate
-  const top=start==null?0:(alt-start)/climb
-  const abeam=points.find(v=>v.abeam)||end
-  const altitude=d=>d>end.at?(d<=abeam.at?goal:field+target*(dest.at-d)/(dest.at-abeam.at)):Math.min(alt,start==null?Infinity:start+d*climb,goal==null?Infinity:goal+(end.at-d)*rate)
-  const gate=points.find(v=>v.gate)
-  const valid=(!gate||altitude(gate.at)>=gate.gate)&&top>=0&&(goal==null||alt>=goal)&&top<=(tod??end.at)
-  return {altitude,valid,tod,goal,top}
 }
 export function circuit([r,x,y,side],other){
   const start=[x,y],end=other.slice(1,3)
@@ -57,7 +47,7 @@ export function reminders(points,features,prof,lead){
     for(let i=1;i<points.length;i++){
       const a=points[i-1],z=points[i], [x,y]=a.p,[X,Y]=z.p
       if(Math.max(x,X)<w||Math.min(x,X)>e||Math.max(y,Y)<b||Math.min(y,Y)>n)continue
-      const cuts=[a.at,z.at,...[prof.top,prof.tod].filter(t=>t>a.at&&t<z.at)]
+      const cuts=[a.at,z.at,...[...(prof.breaks??[]),prof.top,prof.tod].filter(t=>t>a.at&&t<z.at)]
       for(const poly of polys)for(const ring of poly)for(let j=1;j<ring.length;j++){
         const [u,h]=ring[j-1],dx=ring[j][0]-u,dy=ring[j][1]-h
         const det=(X-x)*dy-(Y-y)*dx
