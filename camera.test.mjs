@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {courseAt,wrap,orbit,preset,blend} from './camera.mjs'
+import {courseAt,wrap,orbit,preset,blend,controls,frameQueue,motionQuality} from './camera.mjs'
 
 test('Chase orbit tracks both drag axes; wheel and pinch preserve orbit',()=>{
   const start=preset('chase')
@@ -25,8 +25,92 @@ test('Short pattern legs still pass through their own bearing',()=>{
 })
 test('Camera clamps extreme gestures and interpolates angles through the seam',()=>{
   const a=orbit(preset('top'),0,900,1e-10)
-  assert.equal(a.pitch,0);assert.equal(a.zoom,8)
+  assert.equal(a.pitch,10);assert.equal(a.zoom,8)
   const b=orbit(a,0,-900,1e10)
-  assert.equal(b.pitch,75);assert.equal(b.zoom,15)
+  assert.equal(b.pitch,80);assert.equal(b.zoom,15)
   assert.equal(Math.abs(blend({...a,yaw:179},{...b,yaw:-179},.5).yaw),180)
+})
+
+function harness(){
+  const handlers={},captured=new Set(),queue=[],frames=[]
+  const root={
+    ownerDocument:{defaultView:{addEventListener:(k,f)=>handlers[k]=f}},
+    addEventListener:(k,f)=>handlers[k]=f,
+    hasPointerCapture:id=>captured.has(id),
+    setPointerCapture:id=>captured.add(id),
+    releasePointerCapture:id=>captured.delete(id),
+    classList:{add(){},remove(){},toggle(){}}
+  }
+  const map=new Proxy({getContainer:()=>root,stop(){}},{get:(obj,key)=>obj[key]??{disable(){},enable(){}}})
+  const schedule=frameQueue(now=>{cam.advance(now);frames.push(cam.state)},f=>queue.push(f))
+  const cam=controls(map,schedule,()=>{})
+  cam.lock(true)
+  const send=(type,id,x,y,control=false)=>handlers[type]({pointerId:id,clientX:x,clientY:y,
+    target:{closest:()=>control,setPointerCapture(){}},button:0,pointerType:'touch'})
+  return {cam,send,queue,frames,schedule}
+}
+
+test('Marker drag respects 4px threshold, absolute anchor and clamped reversals',()=>{
+  for(const steps of [5,50]){
+    const {send,cam}=harness()
+    send('pointerdown',1,10,10)
+    send('pointermove',1,13,10)
+    assert.deepEqual(cam.state,preset('chase'))
+    send('pointermove',1,10,-400)
+    assert.equal(cam.state.pitch,80)
+    for(let i=1;i<=steps;i++)send('pointermove',1,10+i*100/steps,10+i*100/steps)
+    assert.deepEqual(cam.state,orbit(preset('chase'),100,100))
+    send('pointerup',1,110,110)
+    assert.ok(cam.ignoreClick)
+    send('pointerdown',2,20,20)
+    assert.ok(!cam.ignoreClick)
+  }
+})
+test('Pinch ×2 adds one zoom, reanchors one remaining finger and cancels cleanly',()=>{
+  const {send,cam}=harness()
+  send('pointerdown',1,10,10)
+  send('pointermove',1,60,10)
+  const start=cam.state
+  send('pointerdown',2,160,10)
+  send('pointermove',1,10,10)
+  send('pointermove',2,210,10)
+  assert.deepEqual(cam.state,{...start,zoom:start.zoom+1})
+  send('pointercancel',2,210,10)
+  send('pointermove',1,20,10)
+  assert.deepEqual(cam.state,orbit(start,10,0,2))
+  send('blur')
+  send('pointermove',1,210,10)
+  assert.deepEqual(cam.state,orbit(start,10,0,2))
+})
+test('A burst of moves plus playback requests uses one render slot per frame',()=>{
+  const {send,queue,frames,schedule}=harness()
+  send('pointerdown',1,0,0)
+  for(let i=1;i<=60;i++){
+    schedule()
+    for(let j=0;j<10;j++)send('pointermove',1,i*10+j,0)
+    assert.equal(queue.length,1)
+    queue.shift()(i*16)
+    assert.deepEqual(frames.at(-1),orbit(preset('chase'),i*10+9,0))
+  }
+  assert.equal(frames.length,60)
+})
+test('Buttons and unlocked maps keep native input',()=>{
+  const {send,cam,queue}=harness()
+  send('pointerdown',1,0,0,true)
+  send('pointermove',1,80,80)
+  cam.lock(false)
+  send('pointerdown',2,0,0)
+  send('pointermove',2,80,80)
+  assert.equal(queue.length,0)
+})
+
+test('Slow motion drops raster cost once and restores full resolution after idle',async()=>{
+  const changes=[]
+  const frame=motionQuality(1.6,r=>changes.push(r))
+  for(const t of [0,16,32,80,96,112,850,883,916,949])frame(t)
+  assert.deepEqual(changes,[])
+  frame(982);frame(1030)
+  assert.deepEqual(changes,[1])
+  await new Promise(resolve=>setTimeout(resolve,550))
+  assert.deepEqual(changes,[1,1.6])
 })

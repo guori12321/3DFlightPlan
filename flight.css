@@ -14,8 +14,8 @@ main #map,main.withChart #map,#instruments{position:absolute;inset:0 var(--panel
 .hud{position:absolute;background:#0a1d2ef2;border:1px solid #7398ab66;box-shadow:0 2px 10px #00162640;backdrop-filter:blur(8px);padding:11px 14px;border-radius:11px;font:600 13px system-ui;color:#edf8ff;font-variant-numeric:tabular-nums;text-align:left}
 .hud b{font-size:25px;display:block;letter-spacing:-.6px}
 .hud small{font:700 10px system-ui;color:#bdcfdc;letter-spacing:1px}
-#altimeter{top:14px;left:var(--pad);pointer-events:auto}
-#altimeter button{padding:2px 8px;min-height:26px;margin-right:4px;display:inline-block}
+#altimeter{top:14px;left:var(--pad);pointer-events:none}
+#altimeter button{pointer-events:auto;padding:2px 8px;min-height:26px;margin-right:4px;display:inline-block}
 #cruise{font-size:11px;color:#9cddda}
 #ridge{top:14px;right:60px;pointer-events:auto;display:block;white-space:normal}
 #ridge b,.summit{color:#ffd077}
@@ -29,8 +29,10 @@ main #map,main.withChart #map,#instruments{position:absolute;inset:0 var(--panel
 #chasePlane[hidden],.plane[hidden]{display:none!important}
 #chasePlane{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:clamp(80px,11vw,148px);filter:drop-shadow(0 4px 5px #01162577)}
 .plane,.summit,.event{opacity:1!important}
-#map .orbiting canvas{touch-action:none;cursor:grab}
-#map .orbiting canvas:active{cursor:grabbing}
+#map.orbiting :is(.maplibregl-canvas-container,canvas,.maplibregl-marker,.maplibregl-popup-content){touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+#map.orbiting.dragging-view :is(canvas,.maplibregl-marker,.maplibregl-popup-content){cursor:grabbing}
+#map.orbiting .summit:hover{cursor:pointer}
+#plot{cursor:ew-resize}
 #viewTools,#orbitTools{position:absolute;display:flex;gap:4px;pointer-events:auto}
 #viewTools{right:10px;top:14px;flex-direction:column}
 #orbitTools{bottom:12px;right:12px;flex-direction:column;align-items:end}

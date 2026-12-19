@@ -9,9 +9,11 @@ Rehearse a US general aviation route in your browser. Orbit the aircraft over st
 ### Try a route
 
 1. Open **Flight plan**. Paste the route including both endpoints, for example `KRHV VPCAL KLVK SALAD VPWAL KCCR SGD O69`.
-2. Choose **Preview route**, then **Fly**. Click a waypoint or drag across the profile to inspect a ridge. The amber line shows sampled ground elevations, not the highest terrain on either side.
-3. Choose **Chase**, **Ahead** or **Top**. Drag left/right to orbit, up/down to tilt. Pinch or scroll to zoom. The camera keeps your adjustments while playing and turns with the aircraft. Double-click, double-tap, press **R** or use **↺** to restore Chase.
-4. Use **Free pan** to pause and move off the route. **Rejoin** restores the aircraft lock. **Overview** fits the whole route; **2D** switches to a flat map.
+2. Choose **Preview route** to start in aircraft lock, then **Fly**. Click a waypoint or drag across the profile to inspect a ridge. The amber line shows sampled ground elevations, not the highest terrain on either side.
+3. Choose **Chase**, **Ahead** or **Top**. Drag left/right to orbit, up/down to tilt. Start a drag on the aircraft, ground or a map label. Pinch or scroll to zoom. The camera keeps your adjustments while playing and turns with the aircraft. Double-click, double-tap, press **R** or use **↺** to restore Chase.
+4. Use **Free pan** to pause and move off the route. **Rejoin** restores the aircraft lock. **Overview** fits the whole route; **2D** switches to a flat map. Drag the timeline or terrain profile to rejoin. Tap the ground to pause and inspect approximate DEM elevation (ft MSL) and any displayed airspace limits; missing elevation is not sea level.
+
+On high-density displays, repeated slow frames can temporarily reduce 3D render resolution during motion. The map returns to full viewing resolution after half a second at rest. Chart and profile text are unaffected.
 
 ### Rehearse an arrival
 

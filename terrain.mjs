@@ -20,7 +20,9 @@ export function summits(track,total){
 export function position(canvas,x,total){
   return Math.max(0,Math.min(1,(x-44)/Math.max(1,canvas.clientWidth-54)))*total
 }
-export function plot(canvas,samples,points,prof,d,total,peak){
+// Cache the stationary profile; scrubbing only moves the cursor.
+const backgrounds=new WeakMap()
+export function plot(canvas,samples,points,prof,d,total,peak,revision=0){
   const width=canvas.clientWidth,height=canvas.clientHeight
   if(!height||!width)return
   const scale=Math.min(2,devicePixelRatio)
@@ -30,6 +32,22 @@ export function plot(canvas,samples,points,prof,d,total,peak){
   const g=canvas.getContext('2d')
   g.setTransform(scale,0,0,scale,0,0)
   g.clearRect(0,0,width,height)
+  let bg=backgrounds.get(canvas)
+  if(!bg||bg.width!==width||bg.height!==height||bg.scale!==scale||bg.samples!==samples||
+      bg.peak!==peak||bg.prof!==prof||bg.revision!==revision){
+    const layer=document.createElement('canvas')
+    layer.width=canvas.width;layer.height=canvas.height
+    const ctx=layer.getContext('2d')
+    ctx.scale(scale,scale)
+    const {X,Y}=paintProfile(ctx,width,height,samples,points,prof,total,peak)
+    bg={layer,width,height,scale,samples,prof,peak,revision,X,Y}
+    backgrounds.set(canvas,bg)
+  }
+  g.drawImage(bg.layer,0,0,width,height)
+  g.fillStyle='#fff';g.fillRect(bg.X(d)-1,0,2,height-3)
+  if(prof.valid){g.beginPath();g.arc(bg.X(d),bg.Y(prof.altitude(d)),4,0,Math.PI*2);g.fill()}
+}
+function paintProfile(g,width,height,samples,points,prof,total,peak){
   const h=height-5, w=width-54
   const max=Math.max(peak?.height||0,...points.map(p=>prof.altitude(p.at)),prof.altitude(prof.top||0),500)
   const step=max>6000?2000:max>2500?1000:500
@@ -68,6 +86,5 @@ export function plot(canvas,samples,points,prof,d,total,peak){
     g.fillStyle='#0a1d2ef5';g.fillRect(left,top,66,16)
     g.textAlign='center';g.font='bold 11px system-ui';g.fillStyle='#ffda8b';g.fillText(fmt(peak.height)+' ft',left+33,top+12)
   }
-  g.fillStyle='#fff';g.fillRect(X(d)-1,0,2,h+2)
-  if(prof.valid){g.beginPath();g.arc(X(d),Y(prof.altitude(d)),4,0,Math.PI*2);g.fill()}
+  return {X,Y}
 }

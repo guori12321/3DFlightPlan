@@ -26,7 +26,7 @@ export function preset(mode){
 export function orbit(view,dx,dy,factor=1){
   return {
     yaw:wrap(view.yaw+dx*.32),
-    pitch:clamp(view.pitch-dy*.14,0,75),
+    pitch:clamp(view.pitch-dy*.14,10,80),
     zoom:clamp(view.zoom+Math.log2(factor),8,15)
   }
 }
@@ -36,75 +36,122 @@ export function blend(a,b,fraction){
     pitch:a.pitch+(b.pitch-a.pitch)*t,zoom:a.zoom+(b.zoom-a.zoom)*t}
 }
 
-// MapLibre owns free exploration. In aircraft lock, keep map clicks for airspace
-// inspection but use relative pointer deltas instead of panning away from the plane.
-export function controls(map,redraw,reset){
-  const canvas=map.getCanvasContainer()
+// Only lower the WebGL backing resolution after repeated slow frames.
+// A single stall or two gestures separated by idle time should not trigger it.
+export function motionQuality(full,setRatio){
+  let prev=null,slow=0,reduced=false,timer
+  function restore(){
+    if(reduced)setRatio(full)
+    prev=null;slow=0;reduced=false
+  }
+  return now=>{
+    if(full<=1)return
+    const gap=now-prev
+    if(prev===null||gap>600)slow=0
+    else slow=Math.max(0,slow+(gap>30?1:-.5))
+    prev=now
+    if(!reduced&&slow>=4){
+      reduced=true
+      setRatio(1)
+    }
+    if(reduced){
+      clearTimeout(timer)
+      timer=setTimeout(restore,500)
+    }
+  }
+}
+
+// One pending frame for input, preset transitions, playback and profile scrubs.
+export function frameQueue(render,request=requestAnimationFrame){
+  let pending=false
+  return ()=>{
+    if(pending)return
+    pending=true
+    request(now=>{pending=false;render(now)})
+  }
+}
+
+export function controls(map,schedule,reset){
+  const root=map.getContainer()
   const pointers=new Map()
   const handlers=['dragPan','dragRotate','scrollZoom','boxZoom','doubleClickZoom',
     'touchZoomRotate','touchPitch','keyboard']
   let locked=false,moved=false,lastTap=null,ignoreUntil=0
-  let view=preset('chase'),transition=null,frame=0
-  const schedule=()=>{
-    if(!frame)frame=requestAnimationFrame(()=>{
-      frame=0
-      if(transition){
-        const t=(performance.now()-transition.start)/360
-        view=blend(transition.from,transition.to,t)
-        if(t>=1)transition=null
-        else schedule()
-      }
-      if(locked)redraw()
-    })
-  }
-  function adjust(dx,dy,factor=1){
-    transition=null
-    view=orbit(view,dx,dy,factor)
-    schedule()
-  }
+  let view=preset('chase'),transition=null,base,origin,span
+  const excluded=e=>e.target.closest('button,a,input,select,textarea,.maplibregl-ctrl')
   const xy=e=>[e.clientX,e.clientY]
-  const spread=()=>{
+  function spread(){
     const [a,b]=pointers.values()
     return Math.hypot(a[0]-b[0],a[1]-b[1])
   }
-  let origin
-  canvas.addEventListener('pointerdown',e=>{
-    if(!locked||e.button!==0||e.target!==map.getCanvas())return
-    if(!pointers.size){origin=xy(e);moved=false}
+  function anchor(){
+    base=view
+    origin=pointers.values().next().value
+    span=pointers.size===2?spread():0
+  }
+  function zoom(factor){
+    transition=null
+    view=orbit(view,0,0,factor)
+    anchor()
+    schedule()
+  }
+  function clear(){
+    const ids=[...pointers.keys()]
+    pointers.clear()
+    for(const id of ids)if(root.hasPointerCapture(id))root.releasePointerCapture(id)
+    moved=false;lastTap=null
+    root.classList.remove('dragging-view')
+  }
+  root.addEventListener('pointerdown',e=>{
+    if(!locked||e.button!==0||excluded(e)||pointers.size>=2)return
+    transition=null
+    if(!pointers.size){moved=false;ignoreUntil=0}
+    else {moved=true;lastTap=null}
     pointers.set(e.pointerId,xy(e))
-    if(pointers.size>1)moved=true
+    anchor()
+    // Keep the original click target until we cross the drag threshold.
     e.target.setPointerCapture(e.pointerId)
-  })
-  canvas.addEventListener('pointermove',e=>{
-    const p=pointers.get(e.pointerId)
-    if(!p||!locked)return
-    const [x,y]=xy(e)
-    if(!moved&&Math.hypot(x-origin[0],y-origin[1])<=4)return
-    moved=true
-    const before=pointers.size===2?spread():0
+  },true)
+  root.addEventListener('pointermove',e=>{
+    if(!locked||!pointers.has(e.pointerId))return
+    const [x,y]=xy(e),dx=x-origin[0],dy=y-origin[1]
     pointers.set(e.pointerId,[x,y])
-    if(pointers.size===1)adjust(x-p[0],y-p[1])
-    else if(before>8&&spread()>8)adjust(0,0,spread()/before)
-  })
+    if(!moved&&Math.hypot(dx,dy)<=4)return
+    moved=true
+    if(!root.hasPointerCapture(e.pointerId))root.setPointerCapture(e.pointerId)
+    root.classList.add('dragging-view')
+    if(pointers.size===1)view=orbit(base,dx,dy)
+    else if(span<=8)anchor()
+    else view=orbit(base,0,0,Math.max(8,spread())/span)
+    schedule()
+  },true)
   function release(e){
+    if(e.type==='lostpointercapture'&&root.hasPointerCapture(e.pointerId))return
     if(!pointers.delete(e.pointerId))return
-    if(moved||e.type!=='pointerup'){ignoreUntil=performance.now()+250;lastTap=null;return}
+    if(pointers.size)anchor()
+    else root.classList.remove('dragging-view')
+    if(moved||e.type!=='pointerup'){ignoreUntil=performance.now()+350;lastTap=null;return}
     if(e.pointerType!=='touch')return
     const now=performance.now()
     if(lastTap&&now-lastTap.time<340&&Math.hypot(lastTap.x-e.clientX,lastTap.y-e.clientY)<26){
       lastTap=null;ignoreUntil=now+600;reset()
     }else lastTap={time:now,x:e.clientX,y:e.clientY}
   }
-  for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,release)
-  canvas.addEventListener('dblclick',e=>{
-    if(!locked)return
+  for(const type of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(type,release,true)
+  root.ownerDocument.defaultView.addEventListener('blur',clear)
+  const ignore=()=>moved&&pointers.size>0||performance.now()<ignoreUntil
+  root.addEventListener('click',e=>{
+    if(locked&&!excluded(e)&&ignore()){e.preventDefault();e.stopImmediatePropagation()}
+  },true)
+  root.addEventListener('dblclick',e=>{
+    if(!locked||excluded(e)||ignore())return
     e.preventDefault();ignoreUntil=performance.now()+600;reset()
-  })
-  canvas.addEventListener('wheel',e=>{
-    if(!locked)return
+  },true)
+  root.addEventListener('wheel',e=>{
+    if(!locked||excluded(e))return
     e.preventDefault()
-    const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:e.ctrlKey?6:1)
-    adjust(0,0,Math.exp(-.0017*clamp(delta,-400,400)))
+    const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?root.clientHeight:e.ctrlKey?6:1)
+    zoom(Math.exp(-.0017*clamp(delta,-400,400)))
   },{passive:false,capture:true})
   return {
     lock(on){
@@ -113,13 +160,20 @@ export function controls(map,redraw,reset){
       if(on)map.stop()
       else transition=null
       for(const name of handlers)map[name][on?'disable':'enable']()
-      canvas.classList.toggle('orbiting',on)
-      pointers.clear()
-      lastTap=null
+      root.classList.toggle('orbiting',on)
+      clear()
     },
     get state(){return view},
-    get ignoreClick(){return moved&&pointers.size>0||performance.now()<ignoreUntil},
+    get ignoreClick(){return ignore()},
+    advance(now){
+      if(!transition)return
+      const t=(now-transition.start)/360
+      view=blend(transition.from,transition.to,t)
+      if(t>=1)transition=null
+      else schedule()
+    },
     setMode(mode,animate){
+      clear()
       const to=preset(mode)
       if(animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
         transition={start:performance.now(),from:view,to}
@@ -127,7 +181,7 @@ export function controls(map,redraw,reset){
       }else{transition=null;view=to}
     },
     zoom(amount){
-      if(locked)adjust(0,0,2**amount)
+      if(locked)zoom(2**amount)
       else map.zoomTo(map.getZoom()+amount,{duration:180})
     }
   }
