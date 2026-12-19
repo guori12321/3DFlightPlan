@@ -11,7 +11,8 @@ export function profile(points,fields,{alt,gs,fpm,target,climbRate=500}){
   const top=start==null?0:(alt-start)/climb
   const abeam=points.find(v=>v.abeam)||end
   const altitude=d=>d>end.at?(d<=abeam.at?goal:field+target*(dest.at-d)/(dest.at-abeam.at)):Math.min(alt,start==null?Infinity:start+d*climb,goal==null?Infinity:goal+(end.at-d)*rate)
-  const valid=top>=0&&(goal==null||alt>=goal)&&top<=(tod??end.at)
+  const gate=points.find(v=>v.gate)
+  const valid=(!gate||altitude(gate.at)>=gate.gate)&&top>=0&&(goal==null||alt>=goal)&&top<=(tod??end.at)
   return {altitude,valid,tod,goal,top}
 }
 export function circuit([r,x,y,side],other){

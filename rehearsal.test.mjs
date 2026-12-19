@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {gunzipSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
 import {nearest,readout,sameLayer} from './nearest.mjs'
-import {pattern,withArrival} from './pattern.mjs'
+import {pattern,withArrival,withDeparture,demoRunway} from './pattern.mjs'
 import {profile,reminders,locationAt} from './model.mjs'
 import {calls,crossing} from './radio.mjs'
 import {parse} from './route.mjs'
@@ -71,7 +71,7 @@ test('O69 arrival integration preserves destination identity and level downwind'
   const pts=withArrival(route,runways.O69['11/29'],'L')
   const p=profile(pts,fields,cfg)
   assert.equal(pts.at(-1).id,'O69')
-  assert.equal(p.altitude(pts.at(-4).at),fields.O69+1000)
+  assert.equal(p.altitude(pts.find(v=>v.abeam).at),fields.O69+1000)
   assert.equal(p.altitude(pts.at(-1).at),fields.O69)
 })
 test('archived airport matches are distinct from calls and cannot be skipped by a large tick',()=>{
@@ -209,4 +209,72 @@ test('route brief uses matched FAA keys, not navaids or inherited keys',()=>{
   const drill=briefing(index,route,[],'KHAF')
   assert.equal(drill.list.length,1)
   assert.equal(drill.dest.id,'KHAF')
+})
+
+const pet29=[...runways.O69['11/29']].reverse()
+test('only reviewed runway examples are seeded; original fixes are immutable',()=>{
+  assert.deepEqual(['KRHV','RHV','O69','KLVK','37,-122'].map(demoRunway),['31R','31R','29','',''])
+  const orig=structuredClone(route)
+  const out=withDeparture(route,rhv,135,{...cfg,climbRate:500})
+  const pts=withArrival(out,pet29,'R')
+  const stops=pts.filter(v=>!v.curve).map(v=>v.id)
+  assert.deepEqual(route,orig)
+  assert.deepEqual(stops.slice(-6),['45° entry','29 R DW','Abeam 29','Base','Final','O69'])
+  assert.equal(stops[2],'Quiet One · demo')
+  assert.deepEqual(pts.at(-1).p,pet29[0].slice(1,3))
+  const p=profile(pts,fields,cfg)
+  assert.equal(p.valid,true)
+  assert.equal(p.altitude(pts.find(v=>v.abeam).at),1090)
+  const height=pts.filter(v=>v.pattern).map(v=>p.altitude(v.at))
+  assert.ok(height.every((z,i)=>!i||z<=height[i-1]+1e-6))
+  assert.equal(height.at(-1),90)
+})
+test('O69 departure length tracks climb performance and is separate from closed traffic',()=>{
+  const direct=parse('O69 SGD KRHV',db)
+  let last=Infinity
+  for(const climbRate of [400,500,800]){
+    const c={...cfg,climbRate}
+    const pts=withDeparture(direct,pet29,90,c)
+    assert.equal(pts[1].gate,1500)
+    assert.ok(pts[1].at<last)
+    last=pts[1].at
+    assert.ok(profile(pts,fields,c).altitude(last)>=1500)
+    assert.equal(profile(pts,fields,{...c,alt:1300}).valid,false)
+    assert.deepEqual(pts.filter(p=>!p.noise).map(p=>p.id),['O69','SGD','KRHV'])
+  }
+  const lap=pattern(pet29,'R','lap',90,1000,'O69')
+  assert.ok(lap.profile.altitude(lap.points.find(p=>p.id==='Crosswind').at)>=800)
+  assert.throws(()=>pattern(pet29,'R','lap',90,500,'O69'),/gate/)
+  const departure=pattern(pet29,'R','departure',90,1000,'O69')
+  assert.equal(departure.profile.goal,1500)
+})
+function assertNoCrossings(pts,label){
+  const side=([x,y],[u,v],[a,b])=>(u-x)*(b-y)-(v-y)*(a-x)
+  for(let i=1;i<pts.length;i++){
+    assert.ok(pts[i].at>pts[i-1].at,label)
+    const a=pts[i-1].p,b=pts[i].p
+    for(let j=i+2;j<pts.length;j++){
+      const c=pts[j-1].p,d=pts[j].p
+      assert.ok(!(side(a,b,c)*side(a,b,d)<0&&side(c,d,a)*side(c,d,b)<0),label+' segments '+i+' / '+j)
+    }
+  }
+}
+test('O69 arrival and departure from 17 directions on 29 and 11 avoid self-crossing',()=>{
+  for(const id of 'KRHV KLVK SGD KSTS KDVO KHAF KSQL KMRY KCCR KAPC KPAO KTRK KTVL KACV KUKI KOAK KSFO'.split(' ')){
+    for(const [pair,side] of [[pet29,'R'],[runways.O69['11/29'],'L']]){
+      const name=id+' '+pair[0][0]
+      const arr=withArrival(parse(id+' O69',db),pair,side)
+      assertNoCrossings(arr,name+' arrival')
+      assert.ok(arr.some(p=>p.id===pair[0][0]+' '+side+' DW'))
+      assertNoCrossings(withDeparture(parse('O69 '+id,db),pair,90,{...cfg,climbRate:500}),name+' departure')
+    }
+  }
+})
+test('route comparison uses both airports despite synthetic climb and turn samples',()=>{
+  for(const [src,dest,pair] of [['KRHV','KMRY',rhv],['O69','KCCR',pet29]]){
+    const rows=candidates(src+' '+dest,db,fields)
+    for(const row of rows)row.points=withDeparture(row.points,pair,fields[src],{...cfg,climbRate:500})
+    assert.ok(stationsFor(rows,db,fields).length<=7)
+    assert.ok(rows.every(r=>r.wx.includes(dest)))
+  }
 })

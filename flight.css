@@ -219,7 +219,7 @@ footer{font-size:10px;padding:4px 0 calc(4px + env(safe-area-inset-bottom))}
 .distanceKey span:nth-child(3){color:#ff626b}
 #alert:not(.danger,.critical,.caution){color:#bad3e2;background:#193040}
 main aside #range:not(:empty){min-height:var(--status);width:100%;white-space:normal;line-height:1.25;border-radius:0;border:none;color:#c7dceb}
-#aircraft,#noiseChoice{margin:8px 0;padding:9px 10px;background:#102b3c;border:1px solid #355367;border-radius:8px}
+#aircraft,#routeEnds{margin:8px 0;padding:9px 10px;background:#102b3c;border:1px solid #355367;border-radius:8px}
 #aircraft summary{cursor:pointer}
 #airLabel{color:#7ad9ec}
 #aircraft .row{flex-wrap:wrap}
@@ -404,3 +404,15 @@ main .paneTitle button.hidePanel:hover{border-color:#7496a9;background:#214054;c
   header #views #miniToggle{font-size:0}
   header #views #miniToggle:before{content:'Chart';font-size:10px}
 }
+#routeEnds{display:grid;gap:8px;font-size:13px}
+#routeEnds label:not([hidden]){display:grid;gap:4px;color:#92e7da}
+#routeEnds select{width:100%;min-width:0;font-size:13px}
+#routeEnds small{font-size:11px;color:#b9cdda;line-height:1.4}
+#routeEnds #petNote{color:#ffcf8d}
+#routeEnds button{font-size:12px;padding:8px}
+#routeEnds button:disabled{opacity:.48}
+.practice #routeEnds{display:none}
+#stops button.terminal{color:#94ebdf;border-color:#447b80}
+.pin.localNote{background:#362716eb;color:#ffe0a0;border:1px solid #d8ad6c}
+#draftNotice:not([hidden]){display:block;color:#ffcf8d;margin-top:10px}
+@media (pointer:coarse),(max-width:1100px){#routeEnds select,#patternPanel select{font-size:16px}}

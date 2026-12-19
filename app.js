@@ -3,11 +3,11 @@ import {fuelPlan} from './fuel.mjs?v=warn2'
 import {flank,evaluateProximity,groupAlerts,nextAlert} from './proximity.mjs?v=distance2'
 import {editor} from './edit-route.mjs?v=bay4'
 let routeEditor
-import {candidates,stationsFor,terrainCheck,rank} from './suggest.mjs?v=bay4'
+import {candidates,stationsFor,terrainCheck,rank} from './suggest.mjs?v=pattern3'
 import {landmarks,glyphs} from './landmarks.mjs?v=near3'
-import {calls} from './radio.mjs?v=bay4'
-import {radioPanel} from './radio-panel.mjs?v=bay4'
-import {pattern,withArrival,quietOne} from './pattern.mjs?v=bay4'
+import {calls} from './radio.mjs?v=pattern2'
+import {radioPanel} from './radio-panel.mjs?v=pattern3'
+import {pattern,withArrival,withDeparture,demoRunway} from './pattern.mjs?v=pattern4'
 let drill=null,returnAt=0
 import {nearest,tone,tones,readout,sameLayer} from './nearest.mjs?v=distance2'
 import {sections} from './sections.mjs?v=near1'
@@ -17,7 +17,7 @@ import {drawVolumes,palette} from './volumes.mjs?v=near1'
 import {airPaths,chaseScale,stations,meters,perspective} from './airpath.mjs?v=warn1'
 import {drawAircraft} from './aircraft.mjs'
 let camera,mode='chase',course=0,airspaceTimer,airspacePopup
-import {locationAt,profile,reminders,offset,glide} from './model.mjs?v=bay4'
+import {locationAt,profile,reminders,offset,glide} from './model.mjs?v=pattern2'
 let fields,airspace,runways,original,prof,events=[],labels=[],cfg,runwayPairs=[],miniPath=[]
 const collection=features=>({type:'FeatureCollection',features})
 const line=coordinates=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates}})
@@ -89,7 +89,9 @@ function seek(distance){
   const pos=a.p.map((x,k)=>x+(b.p[k]-x)*f)
   course=courseAt(points,d)
   if(!follow||flat||!prof.valid)plane.setLngLat(pos).setRotation(course-90)
-  $('leg').textContent=a.id+' → '+b.id
+  const from=points.findLast(v=>!v.curve&&v.at<=d)||a
+  const to=points.find(v=>!v.curve&&v.at>d)
+  $('leg').textContent=to?from.id+' → '+to.id:from.id+' · End'
   $('distance').textContent=d.toFixed(1)+' / '+total.toFixed(1)+' NM'
   $('slider').value=10000*d/total
   camera.lock(follow&&!flat)
@@ -251,16 +253,35 @@ function overview(){
   const pad=Math.min(map.getContainer().clientHeight*.18,86)
   map.fitBounds(bounds,{padding:{left:side,right:mobile?35:80,top:mobile?65:75,bottom:pad},maxZoom:13,duration:0,pitch:flat?0:30})
 }
-function noisePlan(next){
-  if(!$('quietRoute').checked||!['RHV','KRHV'].includes(next[0].id))return next
-  return quietOne(next,pairs('KRHV').find(([r])=>r[0]==='31R'))
+function terminalLegs(next,settings){
+  const start=next[0].id,dest=next.at(-1).id
+  const selected=(id,control)=>control.dataset.airport===id?control.value:demoRunway(id)
+  const out=pairs(start).find(([r])=>r[0]===selected(start,$('outRunway')))
+  const join=pairs(dest).find(([r])=>r[0]===selected(dest,$('join'))&&['Y','N'].includes(r[3]))
+  const outbound=out?withDeparture(next,out,fields[start],settings):next
+  return join?withArrival(outbound,join,join[0][3]==='Y'?'R':'L'):outbound
 }
-function noiseChoice(){
-  const first=$('route').value.trim().toUpperCase().split(/\s+/)[0]
-  $('noiseChoice').hidden=!['KRHV','RHV'].includes(first)
-  if($('noiseChoice').hidden)$('quietRoute').checked=false
+function drawGeometry(){
+  total=points.at(-1).at
+  $('error').textContent=''
+  for(const m of pins)m.remove()
+  pins=[]
+  $('stops').replaceChildren()
+  allBands=sections(points,airspace)
+  selectBands()
+  trace=stations(points,Math.max(1,total/4000))
+  map.getSource('route').setData(line(trace.map(x=>x.p)))
+  points.forEach(({id,p,at,curve,noise,pattern})=>{
+    if(curve)return
+    const button=document.createElement('button')
+    button.textContent=id==='Quiet One · demo'?'Quiet One':id==='Ocala · approx'?'Ocala':id
+    if(button.textContent!==id)button.title=id
+    if(noise||pattern)button.className='terminal'
+    button.onclick=()=>{pause();follow=true;seek(at)}
+    $('stops').append(button)
+    pins.push(marker('pin',id,p,{offset:[0,-21]}))
+  })
 }
-$('quietRoute').onchange=()=>{clearComparison();preview()}
 function preview(practice=null){
   if(!db||!map.getSource('route'))return
   clearComparison()
@@ -270,7 +291,6 @@ function preview(practice=null){
       drill=null
       original=next.map(v=>v.id).join(' ')
       $('trip').textContent=next[0].id+' → '+next.at(-1).id
-      noiseChoice()
       setupField(next)
     }
     hideBrief()
@@ -284,26 +304,10 @@ function preview(practice=null){
     airspacePopup?.remove()
     lastMode=null
     follow=true
-    const pair=pairs(next.at(-1).id).find(([r])=>r[0]===$('join').value)
-    const outbound=drill?next:noisePlan(next)
-    points=drill?next:pair?withArrival(outbound,pair,pair[0][3]==='Y'?'R':'L'):outbound
+    if(drill&&document.body.classList.contains('focus'))$('compact').click()
+    points=drill?next:terminalLegs(next,readSettings())
     d=0
-    total=points.at(-1).at
-    $('error').textContent=''
-    for(const m of pins)m.remove()
-    pins=[]
-    $('stops').replaceChildren()
-    allBands=sections(points,airspace)
-    selectBands()
-    trace=stations(points,Math.max(1,total/4000))
-    map.getSource('route').setData(line(trace.map(x=>x.p)))
-    points.forEach(({id,p,at})=>{
-      const button=document.createElement('button')
-      button.textContent=id
-      button.onclick=()=>{pause();follow=true;seek(at)}
-      $('stops').append(button)
-      pins.push(marker('pin',id,p,{offset:[0,-21]}))
-    })
+    drawGeometry()
     plane?.remove()
     plane=marker('plane','✈',points[0].p,{rotationAlignment:'map'})
     refresh()
@@ -395,7 +399,7 @@ async function init(){
   })
 }
 import {sample,warm} from './height.js?v=air6'
-import {envelope} from './model.mjs?v=bay4'
+import {envelope} from './model.mjs?v=pattern2'
 const airModes=['3D + ground','Ground','3D','Off']
 let fitAir=false
 $('fitAir').onclick=()=>{
@@ -545,18 +549,27 @@ function pairs(id){
 function setupField(next){
   const ids=[...new Set(next.map(p=>p.id).filter(id=>pairs(id).length))]
   const dest=next.at(-1).id
-  const options=pairs(dest).filter(([a])=>['Y','N'].includes(a[3]))
-  const join=$('join'),saved=join.dataset.dest===dest?join.value:['KRHV','RHV'].includes(dest)?'31R':''
-  join.dataset.dest=dest
-  join.replaceChildren(new Option('Original route',''),...options.map(([a])=>new Option(a[0]+(a[3]==='Y'?' right':' left')+' downwind',a[0])))
-  join.value=options.some(([a])=>a[0]===saved)?saved:''
-  $('joinRow').hidden=!options.length
+  const start=next[0].id,join=$('join'),out=$('outRunway')
+  for(const [control,id,arrival] of [[out,start,false],[join,dest,true]]){
+    const available=pairs(id).filter(([a])=>Number.isFinite(fields[id])&&(!arrival||['Y','N'].includes(a[3])))
+    const saved=control.dataset.airport===id?control.value:demoRunway(id)
+    control.dataset.airport=id
+    const label=([r,,,side])=>id+' '+r+(arrival?(side==='Y'?' right':' left')+' downwind':
+      r==='31R'&&['KRHV','RHV'].includes(id)?' Quiet One':id==='O69'?' straight to 1,500 MSL':' climb out')
+    control.replaceChildren(new Option(id+' · Original route',''),...available.map(([a])=>new Option(label(a),a[0])))
+    control.value=available.some(([a])=>a[0]===saved)?saved:''
+    control.disabled=!available.length
+  }
+  $('noiseChoice').hidden=!(['KRHV','RHV'].includes(start)&&out.value==='31R')
+  $('petNote').hidden=![start,dest].includes('O69')
+  $('endsInfo').textContent=[out,join].some(el=>el.disabled)?'Missing runway or side data · original endpoint retained.':
+    !out.value||!join.value?'Select a runway to add legs. No automatic runway outside reviewed examples.':'Preview defaults are editable. Copy keeps only original fixes.'
   $('field').replaceChildren(...ids.map(id=>new Option(id,id)))
   $('field').selectedIndex=ids.length-1
   $('field').onchange=()=>{
     runwayPairs=pairs($('field').value)
     $('runway').replaceChildren(...runwayPairs.map(([r],i)=>new Option(r[0]+({Y:' Right',N:' Left'}[r[3]]||' ?'),i)))
-    const index=runwayPairs.findIndex(([r])=>r[0]===($('field').value===dest&&join.value||'31R'))
+    const index=runwayPairs.findIndex(([r])=>r[0]===($('field').value===dest&&join.value||$('field').value===start&&out.value||demoRunway($('field').value)))
     if(index>=0)$('runway').selectedIndex=index
     $('runway').onchange()
   }
@@ -573,13 +586,15 @@ function setupField(next){
       (({Y:'R',N:'L'}[r[3]]===side)?'Snapshot':'Manual demo')+' · '+r[0]+(side==='R'?' right':' left')+' traffic'
   }
   $('field').onchange()
+  syncDraft()
 }
 $('patterns').onclick=()=>{
   if(!total)return
   pause()
   if(document.querySelector('section').hidden)$('toggle').click()
   $('patternPanel').open=true
-  $('patternPanel').scrollIntoView({block:'nearest'})
+  const target=drill?$('patternPanel'):!$('draftNotice').hidden?$('plan'):$('routeEnds')
+  $('flightPanel').scrollTop+=target.getBoundingClientRect().top-$('flightPanel').getBoundingClientRect().top-58
 }
 for(const mode of ['departure','arrival','lap'])$(mode).onclick=()=>{
   const pair=runwayPairs[$('runway').selectedIndex]
@@ -589,7 +604,8 @@ for(const mode of ['departure','arrival','lap'])$(mode).onclick=()=>{
     $('patternInfo').textContent='Need field elevation and a demo height.';return
   }
   if(!drill)returnAt=d
-  drill={...pattern(pair,$('side').value,mode,field,Number($('patternHeight').value)),code}
+  try{drill={...pattern(pair,$('side').value,mode,field,Number($('patternHeight').value),code),code}}
+  catch(e){$('patternInfo').textContent=e.message;return}
   $('trip').textContent=code+' '+drill.r+' · '+drill.name+' traffic'
   preview(true)
   switchCamera('top')
@@ -600,21 +616,37 @@ $('backRoute').onclick=()=>{
   $('route').value=original
   preview()
   $('route').value=draft
+  syncDraft()
   switchCamera('chase')
   seek(Math.min(total,returnAt))
 }
-function refresh(){
-  if(!total)return
-  cfg={}
+function readSettings(){
+  const cfg={}
   for(const el of document.querySelectorAll('#settings input')){
     if(!el.value||!el.checkValidity())el.value=el.defaultValue
     cfg[el.id]=Number(el.value)
   }
+  return cfg
+}
+function refresh(){
+  if(!total)return
+  const prev=cfg
+  cfg=readSettings()
   if(drill)cfg.gs=80
+  const rebuild=!drill&&points.some(p=>p.gate)&&(prev.gs!==cfg.gs||prev.climbRate!==cfg.climbRate)
+  if(rebuild){
+    routeEditor?.close()
+    pause()
+    points=terminalLegs(parse(original,db),cfg)
+    drawGeometry()
+    d=Math.min(d,total)
+    if(chart)refreshChart(true)
+  }
   prof=drill?.profile||profile(points,fields,cfg)
   $('profile').textContent=!prof.valid?'Profile does not fit · adjust altitude, GS or rate.':(prof.goal==null?'No arrival elevation':('Target '+prof.goal+' ft MSL · TOD '+(total-prof.tod).toFixed(1)+' NM to end'))+' · terrain unchecked'
   radio.reset(calls(points,prof,reminders(points,airspace,prof,cfg.lead),db,drill),d)
   scan()
+  if(rebuild)seek(d)
   if(follow&&!flat)schedule()
 }
 function showEvents(){
@@ -622,6 +654,7 @@ function showEvents(){
   labels=[]
   $('list').replaceChildren()
   if(!$('cues').checked)return
+  if(drill?.code==='O69'||points[0].id==='O69'||points.at(-1).id==='O69')labels.push(marker('pin localNote','Adobe park · avoid',[-122.582713,38.254131],{offset:[0,19]}))
   let index=0
   for(const e of events){
     if($(e.kind)&&!$(e.kind).checked)continue
@@ -637,7 +670,21 @@ function showEvents(){
   if(!$('list').children.length)$('list').textContent='No displayed cues ≠ clear airspace.'
 }
 $('settings').onchange=()=>{clearComparison();refresh();updateHUD(true)}
-$('join').onchange=()=>preview()
+function viewEnd(arrival){
+  const p=arrival?points.find(v=>v.pattern):points[0]
+  if(!p||drill)return
+  pause()
+  switchCamera('top')
+  seek(p.at)
+  setFollow(true)
+  if(chart&&!$('chart').hidden)chart.setView(latlon(p.p),12,{animate:false})
+}
+$('jumpOut').onclick=()=>viewEnd(false)
+$('jumpIn').onclick=()=>viewEnd(true)
+for(const el of [$('join'),$('outRunway')])el.onchange=()=>{
+  preview()
+  if(el.value&&!$('error').textContent)viewEnd(el===$('join'))
+}
 $('compact').onclick=()=>{
   const compact=document.body.classList.toggle('focus')
   $('compact').textContent=compact?'Expand':'Focus'
@@ -649,6 +696,9 @@ $('copy').onclick=async()=>{
   try{await navigator.clipboard.writeText(original);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy',1300)}
   catch{ $('route').select() }
 }
+matchMedia('(max-width:460px)').addEventListener('change',e=>{
+  if(e.matches&&document.body.classList.contains('focus'))$('compact').click()
+})
 function closePane(){
   if(!document.querySelector('section').hidden)$('toggle').click()
 }
@@ -733,7 +783,7 @@ function updateHUD(force=false){
   $('alert').classList.toggle('critical',alert?.level===2)
   $('alert').classList.toggle('caution',alert?.level===1)
   const msl=prof.valid?Math.round(alt):'—'
-  const leg=points.find(v=>v.at>d)||points.at(-1)
+  const leg=points.find(v=>!v.curve&&v.at>d)||points.at(-1)
   $('stats').textContent=msl+' ft MSL · '+cfg.gs+' kt · '+Math.round(d/cfg.gs*60)+' min · '+(leg.at-d).toFixed(1)+' NM to '+leg.id
   if(prof.valid&&Number.isFinite(ground)&&d>.1&&total-d>.1&&ground>alt+50)$('stats').textContent+=' · BELOW DEM'
   if(force||!playing||now-prevRing>480){
@@ -865,7 +915,8 @@ function toggleChart(open){
     })
     new ResizeObserver(()=>chart.invalidateSize()).observe($('sectional'))
   }
-  chart.invalidateSize();refreshChart(true);updateHUD(true)
+  chart.invalidateSize();refreshChart(!lockChart);updateHUD(true)
+  if(lockChart&&dot)chart.setView(dot.getLatLng(),12,{animate:false})
 }
 function refreshChart(fit=false){
   if(!points.length)return
@@ -874,8 +925,9 @@ function refreshChart(fit=false){
   L.polyline(chartPath.getLatLngs(),{color:'#00ebea',weight:3,interactive:false}).addTo(overlay)
   for(const {level,path} of danger.lines)L.polyline(path.map(latlon),{color:level===2?'#ff4f58':'#ffad33',weight:4,interactive:false}).addTo(overlay)
   for(const v of points){
+    if(v.curve)continue
     const node=document.createElement('span');node.textContent=v.id
-    L.circleMarker(latlon(v.p),{radius:4,color:'#092a3e',fillColor:'#fff',fillOpacity:1}).bindTooltip(node,{permanent:drill?['Crosswind','Base','Final'].includes(v.id):points.length<12&&!v.pattern,direction:'right',className:'chartFix'}).addTo(overlay)
+    L.circleMarker(latlon(v.p),{radius:4,color:'#092a3e',fillColor:'#fff',fillOpacity:1}).bindTooltip(node,{permanent:drill?['Crosswind','Base','Final'].includes(v.id):!v.noise&&(!v.pattern||v===points.at(-1)),direction:'right',className:'chartFix'}).addTo(overlay)
   }
   for(const e of events)if($('cues').checked&&(!$(e.kind)||$(e.kind).checked)){
     const node=document.createElement('span');node.textContent=e.label
@@ -891,7 +943,7 @@ function setFollow(on){
 $('fitChart').onclick=()=>{setFollow(false);chart.fitBounds(chartPath.getBounds(),{padding:[25,30],maxZoom:12,animate:false})}
 $('lock').onclick=()=>{setFollow(!lockChart);if(lockChart)chart.setView(dot.getLatLng(),11)}
 $('closeChart').onclick=()=>{toggleChart(false);$('miniToggle').focus()}
-import {nearCases,terrainWarnings,bravo,parseIce,iceWarnings} from './risk.mjs?v=bay4'
+import {nearCases,terrainWarnings,bravo,parseIce,iceWarnings} from './risk.mjs?v=pattern3'
 let danger={events:[],lines:[]},baseAlert="",flankMissing=false
 let epoch=0,profileRevision=0, samples=[],ice=[],checked=false,risks=[]
 async function scan(){
@@ -942,7 +994,10 @@ function publishRisks(){
     if(start)risks.push({kind:'WX',at:start.at,label:'Freezing level?',detail:'At/above user-entered level. Check moisture, temperature, PIREPs and icing forecasts.'})
   }
   const b=checks.filter(e=>e.kind==='B')
-  const warning=!prof.valid?'Profile invalid · TOD & glide off':out.length?out.length+' low/negative terrain margins':total>500?'DEM off >500 NM':incomplete?'Terrain incomplete':danger.events.length?danger.events.length+' proximity flags':'Sampled only · no obstacles'
+  const gate=points.find(v=>v.gate)
+  const reason=gate&&prof.altitude(gate.at)<gate.gate?'Climb gate not met · check altitude & rates':
+    cfg.alt<Math.max(fields[points[0].id]??0,prof.goal??0)?'Cruise below field or target · edit profile':'Climb and descent do not fit · edit profile'
+  const warning=!prof.valid?reason:out.length?out.length+' low/negative terrain margins':total>500?'DEM off >500 NM':incomplete?'Terrain incomplete':danger.events.length?danger.events.length+' proximity flags':'Sampled only · no obstacles'
   const items=[...risks,...b].sort((a,b)=>a.at-b.at)
   baseAlert=warning+(b.length?' · B review':'')+(ice.length?' · ICE snapshot':' · icing unchecked')+' ↗'
   $('alert').textContent=baseAlert
@@ -963,6 +1018,7 @@ function publishRisks(){
   }
   events=[...checks,...risks.filter(e=>e.kind!=='PROX'),...out].sort((a,b)=>a.at-b.at)
   if(drill)$('profile').textContent=drill.code+' · '+drill.name+' '+drill.r+' · '+drill.afe+' ft AFE demo'
+  else if(!prof.valid)$('profile').textContent=reason+' · TOD & glide off'
   else if(incomplete||out.length)$('profile').textContent=warning+' · TOD withheld'
   else $('profile').textContent=prof.goal==null?'No destination elevation':('Target '+prof.goal+' ft MSL · TOD '+(total-prof.tod).toFixed(1)+' NM to end · verify independently')
   showEvents()
@@ -992,7 +1048,17 @@ function clearComparison(){
   $('results').replaceChildren()
   $('compare').disabled=false
 }
-$('route').oninput=()=>{clearComparison();noiseChoice()}
+function syncDraft(){
+  const draft=$('route').value.trim().toUpperCase().split(/\s+/).filter(x=>x!=='DCT').join(' ')
+  const dirty=!!original&&original!==draft
+  $('draftNotice').hidden=!dirty
+  $('routeEnds').inert=dirty
+  $('patternPanel').inert=dirty&&!drill
+  for(const el of [$('outRunway'),$('join')])el.disabled=dirty||el.options.length<2
+  $('jumpOut').disabled=dirty||!$('outRunway').value
+  $('jumpIn').disabled=dirty||!$('join').value
+}
+$('route').oninput=()=>{clearComparison();syncDraft()}
 $('useReports').onchange=clearComparison
 const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
 $('compare').onclick=async()=>{
@@ -1005,14 +1071,14 @@ $('compare').onclick=async()=>{
     const idsInBox=$('route').value.trim().split(/\s+/)
     const plan=parse(idsInBox[0]+' '+idsInBox.at(-1),db)
     const rows=candidates(plan[0].id+' '+plan.at(-1).id,db,fields)
-    for(const row of rows){
-      row.points=noisePlan(row.points)
-      row.nm=row.points.at(-1).at
-    }
     const settings={}
     for(const input of document.querySelectorAll('#settings input')){
       if(!input.value||!input.checkValidity())throw Error('Check the flight profile values.')
       settings[input.id]=Number(input.value)
+    }
+    for(const row of rows){
+      row.points=terminalLegs(row.points,settings)
+      row.nm=row.points.at(-1).at
     }
     const ids=stationsFor(rows,db,fields),obs=new Map()
     const reports=$('useReports').checked?Promise.all(ids.map(async id=>{
@@ -1034,7 +1100,7 @@ $('compare').onclick=async()=>{
     const ranked=rank(measured,obs)
     const first=ranked[0].cautions.length?null:ranked[0]
     results.replaceChildren(node('p',settings.alt+' ft MSL · '+settings.gs+' kt · '+(first?'First to review: '+first.label:'Comparison only · no suggestion. Review data gaps and flags.')))
-    results.append(node('small','Nominal margins outside the first/last 2 NM. Terrain every 0.1 NM, center and ±0.5 NM. WX: '+($('useReports').checked?'latest station snapshots, not route coverage':'off')+'.'))
+    results.append(node('small','Nominal margins outside the first/last 2 NM. Terrain every 0.1 NM, center and ±0.5 NM. WX: '+($('useReports').checked?'nearby stations may substitute for endpoints (e.g. KDVO near O69); not runway conditions':'off')+'.'))
     for(const r of ranked){
       const card=node('article','')
       const title=node('b',r.label+' / '+r.nm.toFixed(1)+' NM')
@@ -1053,8 +1119,6 @@ $('compare').onclick=async()=>{
       const button=node('button','Preview this route')
       button.onclick=()=>{
         $('route').value=r.route
-        $('join').dataset.dest=plan.at(-1).id
-        $('join').value=''
         preview()
         if(total)overview()
       }

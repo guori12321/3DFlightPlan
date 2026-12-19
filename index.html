@@ -7,11 +7,11 @@
 <title>3DFlightPlan · Fly it before you fly it</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.css">
 <link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./flight.css?v=brief1">
+<link rel="stylesheet" href="./flight.css?v=pattern3">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
-<script type="module" src="./app.js?v=brief1"></script>
+<script type="module" src="./app.js?v=pattern4"></script>
 </head>
 <body>
 <header><strong><i>✈</i> 3DFlightPlan</strong><nav id="tools" aria-label="Flight planning">
@@ -80,13 +80,29 @@
 <textarea id="route" required maxlength="1500" spellcheck="false" placeholder="Paste ForeFlight identifiers">KRHV VPCAL KLVK SALAD VPWAL KCCR SGD O69</textarea>
 <div class="row"><button class="primary">Preview route</button><button type="button" id="reverse">Reverse</button><button type="button" id="copy">Copy</button></div>
 </form>
-<div id="noiseChoice" hidden>
-<label><input type="checkbox" id="quietRoute"> KRHV 31R · Quiet One departure demo</label>
-<small>Approximate Ocala Ave crossing and right turn. The turn shape, end and link to your next fix are illustrative. Verify runway, current guidance, terrain and ATC. <a href="https://files.santaclaracounty.gov/migrated/PilotInsert-RHV.pdf" target="_blank" rel="noopener">County diagram ↗</a></small>
+<small id="draftNotice" hidden>Preview your edited route to update runway choices.</small>
+<div id="routeEnds">
+<strong>Route ends · rehearsal</strong>
+<label id="outRow">Departure <select id="outRunway"></select></label>
+<label id="joinRow">Arrival <select id="join"></select></label>
+<div class="row"><button id="jumpOut">View takeoff</button><button id="jumpIn">View arrival</button></div>
+<small id="endsInfo"></small>
+<small id="noiseChoice" hidden>31R Quiet One demo · approximate Ocala crossing, then right offset. <a href="https://files.santaclaracounty.gov/exjcpb1466/migrated/PilotInsert-RHV.pdf" target="_blank" rel="noopener">County diagram ↗</a></small>
+<small id="petNote" hidden>O69 · calm-wind example 29 right / alternate 11 left. Downwind outside Adobe Rd; avoid Petaluma Adobe park. Depart straight to 1,500 ft MSL; closed traffic: 800 ft MSL before crosswind. <a href="https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dafd/" target="_blank" rel="noopener">Check FAA supplement ↗</a></small>
+<small>Not a live runway, clearance or procedure. Verify wind, terrain, local restrictions and ATC. Connectors are illustrative.</small>
 </div>
+<details id="patternPanel"><summary>Standalone pattern · practice</summary>
+<div class="row"><select id="field" aria-label="Airport"></select><select id="runway" aria-label="Runway"></select></div>
+<div class="row"><label>Traffic<select id="side"><option value="">Choose side</option><option value="L">Left</option><option value="R">Right</option></select></label>
+<label>Demo ft AFE<input type="number" min="300" max="3000" value="1000" id="patternHeight"></label></div>
+<div id="patternInfo"></div>
+<div class="row"><button id="departure">Departure</button><button id="arrival">Arrival</button><button id="lap" class="primary">Circuit</button></div>
+<small>Standalone rehearsal · 80 kt · schematic turns, not a clearance. Side from runway snapshot where available. Check airport procedures, terrain, wind and ATC. O69 noise gates modeled; other local noise tracks omitted.</small>
+<p id="quiet" hidden>KRHV 31R: standalone drills omit Quiet One. Use View takeoff on a KRHV 31R route. <a href="https://files.santaclaracounty.gov/migrated/PilotInsert-RHV.pdf" target="_blank" rel="noopener">County noise diagram ↗</a></p>
+</details>
 <details id="suggestions"><summary>Suggest routes · two airports</summary>
-<p>Regional VFR rehearsal · 10–250 NM. Use the first and last airport in the box above. Intermediate fixes and pattern legs are excluded from this comparison.</p>
-<label><input type="checkbox" id="useReports" checked> Check latest station reports</label>
+<p>Regional VFR rehearsal · 10–250 NM. Use the first and last airport in the box above. Intermediate fixes are excluded. Selected runway demos are included for matching endpoints.</p>
+<label><input type="checkbox" id="useReports" checked> Check latest nearby station reports</label>
 <small>Sends up to seven nearby station IDs to NWS. Elevation tiles disclose approximate areas. Not a forecast or flight briefing.</small>
 <button id="compare">Compare routes</button>
 <div id="results" role="status"></div>
@@ -134,16 +150,6 @@
 <p>Compare with moisture and temperature along your flight. Icing can occur outside marked areas. <a href="https://aviationweather.gov/gfa/?tab=ice" target="_blank" rel="noopener">AWC icing ↗</a> · <a target="_blank" rel="noopener" href="https://aviationweather.gov/api/data/gairmet?format=geojson&amp;hazard=ice">Open ICE GeoJSON ↗</a></p>
 <label>Import AWC ICE GeoJSON<input type="file" id="iceFile" accept=".json,.geojson,application/json"></label>
 <div id="iceStatus">No icing forecast loaded</div>
-</details>
-<label id="joinRow" hidden>Arrival via downwind · demo <select id="join"></select></label>
-<details id="patternPanel"><summary>Traffic pattern · fly a circuit</summary>
-<div class="row"><select id="field" aria-label="Airport"></select><select id="runway" aria-label="Runway"></select></div>
-<div class="row"><label>Traffic<select id="side"><option value="">Choose side</option><option value="L">Left</option><option value="R">Right</option></select></label>
-<label>Demo ft AFE<input type="number" min="300" max="3000" value="1000" id="patternHeight"></label></div>
-<div id="patternInfo"></div>
-<div class="row"><button id="departure">Departure</button><button id="arrival">Arrival</button><button id="lap" class="primary">Circuit</button></div>
-<small>Standalone rehearsal · 80 kt · schematic turns, not a clearance. Side from runway snapshot where available. Check airport procedures, terrain, wind and ATC. No noise track applied.</small>
-<p id="quiet" hidden>KRHV 31R: standalone drills omit Quiet One. For the noise demo select it on the KRHV route. <a href="https://files.santaclaracounty.gov/migrated/PilotInsert-RHV.pdf" target="_blank" rel="noopener">County noise diagram ↗</a></p>
 </details>
 <details id="settings" open><summary>Flight profile</summary>
 <div class="grid">

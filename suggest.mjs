@@ -1,5 +1,5 @@
 import {parse} from './route.mjs'
-import {profile,reminders} from './model.mjs?v=bay4'
+import {profile,reminders,locationAt} from './model.mjs?v=pattern2'
 import {decode} from './weather.mjs'
 import {stations} from './airpath.mjs?v=warn1'
 import {sections} from './sections.mjs?v=near1'
@@ -49,11 +49,10 @@ export function stationsFor(rows,db,fields){
     if(station)chosen.add(station)
     return station
   }
-  const [a,b]=rows[0].points
-  const ends=[a,b].map(p=>nearest(p.p,15))
+  const route=rows[0].points
+  const ends=[route[0],route.at(-1)].map(p=>nearest(p.p,15))
   for(const r of rows){
-    const mid=stations(r.points,1)
-    const center=mid[Math.floor(mid.length/2)].p
+    const center=locationAt(r.points,r.points.at(-1).at/2)
     const via=nearest(center,25)
     r.wx=[...new Set([ends[0],via,ends[1]].filter(Boolean))]
     r.gaps=!via||ends.includes(undefined)
