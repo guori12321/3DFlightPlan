@@ -2,7 +2,7 @@ import {parse} from './route.mjs'
 import {profile,reminders,locationAt} from './model.mjs?v=pattern2'
 import {decode} from './weather.mjs'
 import {stations} from './airpath.mjs?v=warn1'
-import {sections} from './sections.mjs?v=near1'
+import {sections} from './sections.mjs?v=dash1'
 
 const scale=lat=>60*Math.cos(lat*Math.PI/180)
 const distance=([x,y],[u,v])=>Math.hypot((u-x)*scale((y+v)/2),60*(v-y))

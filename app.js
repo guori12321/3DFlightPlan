@@ -1,19 +1,19 @@
 import {setupBrief} from './brief.mjs?v=brief1'
 import {fuelPlan} from './fuel.mjs?v=warn2'
-import {flank,evaluateProximity,groupAlerts,nextAlert} from './proximity.mjs?v=distance2'
+import {flank,evaluateProximity,groupAlerts,nextAlert} from './proximity.mjs?v=dash1'
 import {editor} from './edit-route.mjs?v=bay4'
 let routeEditor
-import {candidates,stationsFor,terrainCheck,rank} from './suggest.mjs?v=pattern3'
+import {candidates,stationsFor,terrainCheck,rank} from './suggest.mjs?v=dash1'
 import {landmarks,glyphs} from './landmarks.mjs?v=near3'
 import {calls} from './radio.mjs?v=pattern2'
 import {radioPanel} from './radio-panel.mjs?v=pattern3'
 import {pattern,withArrival,withDeparture,demoRunway} from './pattern.mjs?v=pattern4'
 let drill=null,returnAt=0
-import {nearest,tone,tones,readout,sameLayer} from './nearest.mjs?v=distance2'
-import {sections} from './sections.mjs?v=near1'
+import {nearest,tone,tones,readout,sameLayer} from './nearest.mjs?v=dash1'
+import {sections} from './sections.mjs?v=dash1'
 import {parse} from './route.mjs'
 import {controls, courseAt, wrap, frameQueue, motionQuality} from './camera.mjs?v=air6'
-import {drawVolumes,palette} from './volumes.mjs?v=near1'
+import {drawVolumes,palette} from './volumes.mjs?v=dash1'
 import {airPaths,chaseScale,stations,meters,perspective} from './airpath.mjs?v=warn1'
 import {drawAircraft} from './aircraft.mjs'
 let camera,mode='chase',course=0,airspaceTimer,airspacePopup
@@ -453,7 +453,7 @@ function selectBands(){
 function showAirspace(){
   const footprint=(flat&&airMode!=='Off')||airMode==='Ground'||airMode===airModes[0]
   activeClasses=new Set(Object.keys(palette).filter(id=>$(id).checked))
-  $('limits').textContent=footprint?'Tap ground outlines for limits · ft MSL':'Footprints hidden · choose Ground for limits'
+  $('limits').textContent=footprint?'Tap dashed ground outlines for limits · ft MSL':'Footprints hidden · choose Ground for limits'
   if(total&&prof)updateNearest(locationAt(points,d),true)
   else selectBands()
   if(total&&prof)plot($('plot'),samples,points,prof,d,total,high,profileRevision,bands,fitAir)
@@ -464,7 +464,9 @@ function showAirspace(){
     const only=$('nearestOnly').checked
     map.setPaintProperty(id,'fill-color',only?accent:palette[id])
     map.setPaintProperty(id+'edge','line-color',only?accent:palette[id])
-    map.setPaintProperty(id+'edge','line-width',only?3.5:id==='B'?2.8:2)
+    const width=only?3.5:id==='B'?2.8:2
+    map.setPaintProperty(id+'edge','line-width',width)
+    map.setPaintProperty(id+'halo','line-width',width*1.5)
     map.setPaintProperty(id,'fill-opacity',['case',['==',['get','EXCLUSION'],'1'],0,(airMode==='Ground'||flat) ? .21 : .105])
   }
   airspacePopup?.remove()
@@ -478,12 +480,13 @@ function setupLayers(){
   for(const [id,color] of Object.entries(colors)){
     const filter=['==',['get','CLASS'],id]
     const regular=['all',filter,['!=',['get','EXCLUSION'],'1']]
-    map.addLayer({id,type:'fill',source:'air',filter,paint:{'fill-color':color,'fill-opacity':['case',['==',['get','EXCLUSION'],'1'],0,.105]}},'groundHalo')
+    map.addLayer({id,type:'fill',source:'air',filter,paint:{'fill-antialias':false,'fill-color':color,'fill-opacity':['case',['==',['get','EXCLUSION'],'1'],0,.105]}},'groundHalo')
     for(const halo of [true,false]){
       const width=id==='B'?2.8:2
       map.addLayer({id:id+(halo?'halo':'edge'),type:'line',source:'air',filter:regular,paint:{
-        'line-color':halo?'#0a1c38':color,'line-opacity':halo ? .68 : .95,'line-width':width+(halo?2:0),
-        ...(id==='D'?{'line-dasharray':[3,2]}:{})}},'groundHalo')
+        // Dash lengths scale with stroke width. Keep both passes in phase.
+        'line-color':halo?'#0a1c38':color,'line-opacity':halo ? .68 : .95,
+        'line-width':width*(halo?1.5:1),'line-dasharray':halo?[4,2]:[6,3]}},'groundHalo')
     }
     $(id).onchange=()=>{
       showAirspace()
@@ -1187,7 +1190,7 @@ $('wxAdd').onclick=()=>{
   else $('station').placeholder='Use Kxxx'
 }
 setInterval(()=>{if(reports.size)paintWX()},60000)
-import {plot,position,highest,summits,fmt} from './terrain.mjs?v=warn1'
+import {plot,position,highest,summits,fmt} from './terrain.mjs?v=dash1'
 let high=null,ridgePins=[],nextRidge=null
 
 

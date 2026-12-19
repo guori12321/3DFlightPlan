@@ -4,7 +4,7 @@
 
 Rehearse a US general aviation route in your browser. Orbit the aircraft at its simulated altitude. See how the route passes over ridges and under airspace shelves, then compare the same spot on the terrain profile and an FAA sectional. No installation or sign-in required.
 
-![East Bay Chase view showing the airborne track, its projection on the hills, the nearest distance-colored Delta layer, the FAA sectional and the route profile](docs/screenshots/chase.jpg)
+![East Bay Chase view showing the airborne track, its projection on the hills, the nearest Delta layer with a dashed ground footprint, the FAA sectional and the route profile](docs/screenshots/chase.jpg)
 
 ### Try a route
 
@@ -29,7 +29,7 @@ Select **Brief** after previewing a route. It opens on **Airport**, pauses playb
 - **Aircraft lock:** The mint line follows the modeled altitude in feet MSL. The dashed yellow line follows the ground. A white guide connects the aircraft to a gold ring on the terrain where the separation is visible. The aircraft is an oversized symbol, not a scaled model or an attitude indicator. The AGL readout uses separate elevation samples and may differ from the rendered terrain.
 - **Terrain conflicts:** The viewer does not lift the plan over hills. Amber and red segments flag modeled proximity; red can also indicate terrain above the plan. Missing terrain appears hatched on the profile with a dashed plan line. If the altitude profile does not fit, **Ground trace only** replaces the airborne view. Free pan and 2D also use a ground marker.
 - **Nearest layer only** is on by default. The readout next to AGL prioritizes occupied volumes, then overhead/underlying shelves, then lateral matches within 5 NM. The focused volume, footprint and readout use muted blue for distance, amber within 500 ft or 0.5 NM, red within 100 ft or 0.1 NM. Outside both axes, **both** separations must qualify. Inside, proximity uses the nearest side, ceiling or non-surface floor; **Inside** remains visible even at a blue boundary. These are visual thresholds, not regulatory minima or an indication of clearance. Tap the readout for all enabled layers in class colors.
-- **Air · 3D + ground:** Cycle through both layers, **Ground**, **3D** and **Off**. In 2D, toggle ground outlines on or off. Filter Bravo (blue), Charlie (pink) and Delta (periwinkle, dashed outline) separately. A footprint shows lateral extent; it does **not** mean the shelf starts at the surface. Tap inside a footprint to inspect its limits.
+- **Air · 3D + ground:** Cycle through both layers, **Ground**, **3D** and **Off**. In 2D, toggle ground outlines on or off. Ground footprints use long dashes in both 2D and 3D. Elevated shelf edges stay solid. Filter Bravo (blue), Charlie (pink) and Delta (periwinkle) separately. A footprint shows lateral extent; it does **not** mean the shelf starts at the surface. Tap inside a footprint to inspect its limits.
 - **Fit airspace:** Expand the profile to include shelf tops. Hover or touch the profile to inspect limits along the route. **Fit terrain** restores terrain detail; the **ABOVE** strip flags shelves whose floors are above the plot.
 
 The 3D overlay is a local cutaway. It can show through terrain, clips distant geometry and hides crowded labels. Zoom in for volumes (map zoom 8 or higher). Only surface or MSL floors with MSL ceilings are modeled. Exclusions are not subtracted. A missing shape or label does not establish that airspace is clear.
@@ -46,7 +46,7 @@ Select **Pattern → View arrival** on the example route to inspect Petaluma. **
 
 Reverse the example, select **31R R DW**, then **Top**. Select **Fit airspace** and scrub toward **Base**. On the sectional, select **Follow** to keep the aircraft in view. The pattern is an illustrative extension of the route, not an ATC instruction.
 
-![Top view of a simulated KRHV 31R right downwind, base and final, with airspace footprints, a full-height shelf profile and the FAA sectional](docs/screenshots/arrival.jpg)
+![Top view of a simulated KRHV 31R right downwind, base and final, with a dashed surface boundary, a full-height shelf profile and the FAA sectional](docs/screenshots/arrival.jpg)
 
 This independent viewer accepts space-separated identifiers, DCT and signed decimal latitude,longitude pairs in the contiguous US. Expand airways, SID/STAR procedures and private waypoints before pasting. Check all fixes: the index is a snapshot; missing or ambiguous IDs require coordinates. No ForeFlight account, live connection or affiliation.
 

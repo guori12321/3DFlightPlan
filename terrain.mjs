@@ -1,4 +1,4 @@
-import {palette} from './volumes.mjs?v=near1'
+import {palette} from './volumes.mjs?v=dash1'
 export const fmt=n=>Number.isFinite(n)?Math.round(n).toLocaleString('en-US'):'—'
 export function highest(track,start=0,end=Infinity){
   let high=null

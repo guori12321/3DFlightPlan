@@ -1,4 +1,4 @@
-import {shelf} from './volumes.mjs?v=near1'
+import {shelf} from './volumes.mjs?v=dash1'
 
 // In leg coordinates the route is the interval [0,1] on the x axis.
 // Pair all crossings of one polygon together: holes toggle parity, whereas

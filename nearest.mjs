@@ -1,4 +1,4 @@
-import {shelf} from './volumes.mjs?v=near1'
+import {shelf} from './volumes.mjs?v=dash1'
 // Rehearsal display thresholds, not airspace minima. A lateral miss
 // outside the vertical band must be close on BOTH axes.
 export const tones={far:'#91b6d1',near:'#ffbc56',critical:'#ff626b'}

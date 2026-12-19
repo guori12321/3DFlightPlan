@@ -139,6 +139,8 @@ export function drawVolumes(canvas,view,project,features,enabled,terrain,mode,av
     stroke(g,guides,'#081c32',2.6,.46*fade,[3,4])
     stroke(g,guides,color,1.25,.95*fade,[3,4])
     for(const [edge,strong] of [[upper,floor===null],[lower,floor!==null]]){
+      // For surface airspace the draped dashed line already draws this edge.
+      if(edge===lower&&floor===null&&mode==='3D + ground')continue
       stroke(g,edge,'#081c32',strong?4:2.5,.7*fade)
       stroke(g,edge,color,highlight?(strong?3.2:2):strong?2.25:1.35,fade)
     }
