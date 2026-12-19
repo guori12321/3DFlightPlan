@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin">
+<title>3DFlightPlan · Fly it before you fly it</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="./style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<header><strong><i>✈</i> 3DFlightPlan</strong><span>Fly it before you fly it.</span><a href="https://github.com/guori12321/3DFlightPlan">GitHub ↗</a></header>
+<main>
+<div id="map"></div>
+<section>
+<form id="plan">
+<label for="route">ROUTE · US LOWER 48</label>
+<textarea id="route" required maxlength="1500" spellcheck="false" placeholder="Paste ForeFlight identifiers">KRHV VPCAL KLVK SALAD VPWAL KCCR SGD O69</textarea>
+<div class="row"><button class="primary">Preview route</button><button type="button" id="reverse">Reverse</button></div>
+</form>
+<div role="alert" id="error"></div>
+<details><summary>Formats &amp; map sources</summary>
+Space-separated airport, navaid and fix IDs, DCT or decimal lat,lon. Include both airports. Expand airways and procedures first. Example: KRHV KLVK KTVL.
+<p>FAA NASR · 26 Nov 2026 snapshot. Ground trace only, no altitude or clearance model. Your route is parsed locally; map providers receive your IP and viewed tile areas.</p>
+<a href="https://github.com/guori12321/3DFlightPlan#sources">Credits &amp; limitations ↗</a>
+</details>
+</section>
+<div id="notice" role="status">Loading map…</div>
+<aside>
+<div class="row"><strong id="leg">Route preview</strong><output id="distance"></output></div>
+<input type="range" aria-label="Route progress" min="0" max="10000" value="0" id="slider">
+<div class="row"><button class="primary" id="play">▶ Fly</button><button id="follow">Follow</button><button id="overview">Overview</button><button id="flat">2D</button></div>
+<div id="stops"></div>
+</aside>
+</main>
+<footer>REHEARSAL ONLY · NOT FOR NAVIGATION · GROUND TRACE</footer>
+</body></html>
