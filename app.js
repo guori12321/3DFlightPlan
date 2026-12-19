@@ -1,4 +1,14 @@
 import {parse} from './route.mjs'
+import {locationAt,profile,reminders,offset,glide,circuit,join} from './model.mjs'
+let fields,airspace,runways,original,prof,events=[],labels=[],cfg,forward=false,nearby=[],runwayPairs=[],miniPath=[]
+const collection=features=>({type:'FeatureCollection',features})
+const line=coordinates=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates}})
+async function load(name){
+  const res=await fetch('./'+name+'.gz')
+  if(!res.ok)throw Error('Cannot load '+name)
+  const bytes=new Uint8Array(await res.arrayBuffer())
+  return new Response(bytes[0]===31?new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')):bytes).json()
+}
 const $=id=>document.getElementById(id)
 let map,db,points=[],pins=[],plane,total=0,d=0,playing=false,follow=false,flat=false,last=0
 const fail=e=>$('error').textContent=e.message
@@ -23,27 +33,33 @@ function seek(distance){
   $('leg').textContent=a.id+' → '+b.id
   $('distance').textContent=d.toFixed(1)+' / '+total.toFixed(1)+' NM'
   $('slider').value=10000*d/total
-  if(follow)map.jumpTo({center:pos,bearing:flat?0:a.bearing,pitch:flat?0:61,zoom:flat?10:11})
+  if(follow)map.jumpTo({center:pos,bearing:flat?0:a.bearing,pitch:flat?0:forward?70:56,zoom:flat?10:b.pattern?13:forward?12:11})
+  updateHUD()
 }
 function overview(){
   if(!total)return
   pause()
   follow=false
+  map.getSource('pattern').setData(collection([]))
+  $('patternInfo').textContent=''
   const bounds=new maplibregl.LngLatBounds()
   for(const v of points)bounds.extend(v.p)
-  const mobile=innerWidth<681
-  const side=mobile?35:Math.min(innerWidth*.34,380)
-  const pad=Math.min(map.getContainer().clientHeight*.31,190)
-  map.fitBounds(bounds,{padding:{left:side,right:mobile?35:80,top:mobile?pad:70,bottom:pad},maxZoom:13,duration:0})
-  map.setPitch(flat?0:40)
+  const mobile=innerWidth<1101||innerHeight<650
+  const side=mobile||document.querySelector('section').hidden?45:370
+  const pad=Math.min(map.getContainer().clientHeight*.36,250)
+  map.fitBounds(bounds,{padding:{left:side,right:mobile?35:80,top:mobile?65:75,bottom:pad},maxZoom:13,duration:0,pitch:flat?0:30})
 }
 function preview(){
   if(!db||!map.getSource('route'))return
   try{
     const next=parse($('route').value,db)
+    original=next.map(v=>v.id).join(' ')
+    resetWX()
     pause()
     follow=false
-    points=next
+    $('joinRow').hidden=!['KRHV','RHV'].includes(next.at(-1).id)
+    const choice=$('join').value
+    points=!$('joinRow').hidden&&choice?join(next,circuit(...pairs('KRHV').find(([r])=>r[0]===choice)),choice):next
     total=points.at(-1).at
     $('error').textContent=''
     for(const m of pins)m.remove()
@@ -59,13 +75,17 @@ function preview(){
     })
     plane?.remove()
     plane=marker('plane','✈',points[0].p,{rotationAlignment:'map'})
+    setupField(next)
+    refresh()
+    if(innerWidth<1101||innerHeight<650)closePane()
     overview()
+    if(chart)refreshChart()
     seek(0)
   }catch(e){fail(Error(e.message+(total?' Previous preview unchanged.':'')))}
 }
 function tick(now){
   if(!playing)return
-  seek(d+Math.min(100,now-last)*.001*2)
+  seek(d+Math.min(100,now-last)*cfg.gs*Number($('speed').value)/3600000)
   last=now
   if(d>=total)pause()
   else requestAnimationFrame(tick)
@@ -74,7 +94,8 @@ $('plan').onsubmit=e=>{e.preventDefault();preview()}
 $('reverse').onclick=()=>{$('route').value=$('route').value.trim().split(/\s+/).reverse().join(' ');preview()}
 $('slider').oninput=e=>{pause();seek(total*e.target.value/10000)}
 $('overview').onclick=overview
-$('follow').onclick=()=>{follow=true;seek(d)}
+$('follow').onclick=()=>{forward=flat=false;follow=true;$('flat').textContent='2D';seek(d)}
+$('forward').onclick=()=>{forward=follow=true;flat=false;$('flat').textContent='2D';seek(d)}
 $('flat').onclick=()=>{
   flat=!flat
   $('flat').textContent=flat?'3D':'2D'
@@ -91,11 +112,8 @@ $('play').onclick=()=>{
   requestAnimationFrame(tick)
 }
 async function init(){
-  const res=await fetch('./fixes.gz')
-  if(!res.ok)throw Error('Cannot load FAA index.')
-  const bytes=new Uint8Array(await res.arrayBuffer())
-  db=await new Response(bytes[0]===31?new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')):bytes).json()
-  map=new maplibregl.Map({container:'map',center:[-122,37.8],zoom:8,maxZoom:16,maxPitch:70,
+  ;[db,fields,airspace,runways]=await Promise.all(['fixes','airports','airspace','runways'].map(load))
+  map=new maplibregl.Map({container:'map',center:[-122,37.8],zoom:8,maxZoom:16,maxPitch:70,pixelRatio:Math.min(devicePixelRatio,1.6),maxTileCacheSize:96,attributionControl:false,
     bounds:[[-122.7,37.25],[-121.7,38.35]],maxBounds:[[-132,17],[-59,56]],
     style:{version:8,sources:{
       photo:{type:'raster',tiles:['https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:16,attribution:'USDA / USGS The National Map'},
@@ -107,8 +125,413 @@ async function init(){
       ...[['outline','#071f30',8],['path','#55ffe2',4]].map(([id,color,width])=>({id,type:'line',source:'route',paint:{'line-color':color,'line-width':width}}))
     ]}})
   map.addControl(new maplibregl.NavigationControl())
+  map.addControl(new maplibregl.AttributionControl({compact:true}),'top-right')
   map.on('error',()=>notice('Some map data unavailable. Check connection or reload.'))
   map.on('dragstart',()=>{follow=false;pause()})
-  map.once('style.load',()=>{notice('');preview()})
+  map.once('style.load',()=>{notice('');setupLayers();preview();if(innerWidth>=1250&&innerHeight>=710)toggleChart(true)})
 }
+import {sample,warm} from './height.js'
+import {envelope} from './model.mjs'
+function setupLayers(){
+  const colors={B:'#69c1ff',C:'#ff69cb',D:'#71b4ff'}
+  for(const id of ['air','ring','pattern'])map.addSource(id,{type:'geojson',data:collection([]),tolerance:.05})
+  for(const [id,color] of Object.entries(colors)){
+    const filter=['==',['get','CLASS'],id]
+    map.addLayer({id,type:'fill',source:'air',filter,paint:{'fill-color':color,'fill-opacity':.13}},'outline')
+    map.addLayer({id:id+'edge',type:'line',source:'air',filter,paint:{'line-color':color,'line-width':id==='B'?3:2,...(id==='D'?{'line-dasharray':[3,2]}:{})}},'outline')
+    $(id).onchange=()=>{
+      for(const layer of [id,id+'edge'])map.setLayoutProperty(layer,'visibility',$(id).checked?'visible':'none')
+      $('limits').textContent='Tap an area for vertical limits'
+      refresh()
+    }
+  }
+  for(const [id,color] of [['ring','#ffe488'],['pattern','#ffae45']])map.addLayer({id,type:'line',source:id,paint:{'line-color':color,'line-width':3,'line-dasharray':id==='ring'?[2,2]:[5,1]}})
+  map.on('click',e=>{
+    const hits=map.queryRenderedFeatures(e.point,{layers:['B','C','D']})
+    const lines=hits.map(({properties:v})=>v.NAME+' · '+(v.LOWER_CODE==='SFC'?'SFC':v.LOWER_VAL+' '+v.LOWER_CODE)+' – '+(v.UPPER_DESC==='TNI'?'<':'')+v.UPPER_VAL+' '+v.UPPER_CODE+(v.EXCLUSION=='1'?' exclusion':''))
+    $('limits').textContent=[...new Set(lines)].join(' / ')||'No mapped layer here · verify current charts'
+    if(lines.length)new maplibregl.Popup().setLngLat(e.lngLat).setText($('limits').textContent).addTo(map)
+  })
+  let coverage
+  function visibleAir(){
+    const box=map.getBounds(),w=box.getWest(),e=box.getEast(),s=box.getSouth(),n=box.getNorth()
+    if(coverage&&w>=coverage[0]&&s>=coverage[1]&&e<=coverage[2]&&n<=coverage[3])return
+    coverage=[w-.45,s-.45,e+.45,n+.45]
+    const features=airspace.filter(({properties:{bounds:[x,y,X,Y]}})=>X>=coverage[0]&&x<=coverage[2]&&Y>=coverage[1]&&y<=coverage[3])
+    map.getSource('air').setData(collection(features))
+  }
+  visibleAir()
+  map.on('moveend',visibleAir)
+  $('cues').onchange=()=>{showEvents();if(chart)refreshChart()}
+  $('glide').onchange=()=>updateHUD(true)
+}
+function pairs(id){
+  const code=runways[id]?id:'K'+id
+  return Object.values(runways[code]||{}).filter(p=>p.length===2).flatMap(([a,b])=>[[a,b],[b,a]]).filter(([a])=>['Y','N'].includes(a[3]))
+}
+function setupField(next){
+  const ids=[...new Set(next.map(p=>p.id).filter(id=>pairs(id).length))]
+  $('field').replaceChildren(...ids.map(id=>new Option(id,id)))
+  $('field').selectedIndex=ids.length-1
+  $('field').onchange=()=>{
+    runwayPairs=pairs($('field').value)
+    $('runway').replaceChildren(...runwayPairs.map(([r],i)=>new Option(r[0]+(r[3]==='Y'?' Right':' Left'),i)))
+    if(['KRHV','RHV'].includes($('field').value))$('runway').selectedIndex=Math.max(0,runwayPairs.findIndex(([r])=>r[0]===$('join').value))
+    for(const mode of ['departure','arrival','lap'])$(mode).disabled=!runwayPairs.length
+    $('patternInfo').textContent=runwayPairs.length?'Select a diagram.':'No paired runway data on this route.'
+  }
+  $('field').onchange()
+  $('runway').onchange=()=>{
+    if(!$('joinRow').hidden&&['KRHV','RHV'].includes($('field').value)){
+      $('join').value=runwayPairs[$('runway').selectedIndex][0][0]
+      preview()
+    }
+  }
+}
+for(const mode of ['departure','arrival','lap'])$(mode).onclick=()=>{
+  const pair=runwayPairs[$('runway').selectedIndex]
+  if(!pair)return
+  pause();follow=false
+  const path=circuit(...pair),r=pair[0]
+  const pts=mode==='lap'?path:mode==='arrival'?path.slice(4):path.slice(0,3)
+  map.getSource('pattern').setData(line(pts))
+  map.fitBounds(path.reduce((b,p)=>b.extend(p),new maplibregl.LngLatBounds()),{padding:Math.min(160,innerHeight*.18,innerWidth*.15),maxZoom:13})
+  closePane()
+  $('patternInfo').textContent=$('field').value+' '+r[0]+(r[3]==='Y'?' right':' left')+' · '+(mode==='arrival'?'downwind → base → final':mode==='lap'?'full circuit':'runway extension only')
+}
+function refresh(){
+  if(!total)return
+  cfg={}
+  for(const el of document.querySelectorAll('#settings input')){
+    if(!el.value||!el.checkValidity())el.value=el.defaultValue
+    cfg[el.id]=Number(el.value)
+  }
+  prof=profile(points,fields,cfg)
+  $('profile').textContent=!prof.valid?'Profile does not fit · adjust altitude, GS or rate.':(prof.goal==null?'No arrival elevation':('Target '+prof.goal+' ft MSL · TOD '+(total-prof.tod).toFixed(1)+' NM to end'))+' · terrain unchecked'
+  scan()
+}
+function showEvents(){
+  for(const pin of labels)pin.remove()
+  labels=[]
+  $('list').replaceChildren()
+  if(!$('cues').checked)return
+  let index=0
+  for(const e of events){
+    if($(e.kind)&&!$(e.kind).checked)continue
+    const b=document.createElement('button')
+    b.textContent=e.at.toFixed(1)+' NM · '+e.label+(e.entry!=null?' / boundary ~'+e.entry.toFixed(1):'')
+    b.onclick=()=>{pause();follow=true;seek(e.at);closePane()}
+    $('list').append(b)
+    labels.push(marker('pin event',e.label,locationAt(points,e.at),{offset:[0,22+22*(index++%2)]}))
+  }
+  if(!$('list').children.length)$('list').textContent='No displayed cues ≠ clear airspace.'
+}
+$('settings').onchange=()=>{refresh();updateHUD(true)}
+$('join').onchange=preview
+$('compact').onclick=()=>{
+  const compact=document.body.classList.toggle('focus')
+  $('compact').textContent=compact?'Expand':'Focus'
+  $('compact').setAttribute('aria-pressed',String(compact))
+  if(compact){document.querySelector('section').hidden||$('toggle').click();$('mini').hidden=true}
+}
+$('copy').onclick=async()=>{
+  if(!original)return
+  try{await navigator.clipboard.writeText(original);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy',1300)}
+  catch{ $('route').select() }
+}
+function closePane(){
+  if((innerWidth<1101||innerHeight<650)&&!document.querySelector('section').hidden)$('toggle').click()
+}
+$('toggle').onclick=()=>{
+  const pane=document.querySelector('section')
+  pane.hidden=!pane.hidden
+  if(!pane.hidden&&innerWidth<=1100)toggleChart(false)
+  $('toggle').textContent=pane.hidden?'Show plan':'Hide plan'
+  $('toggle').setAttribute('aria-expanded',String(!pane.hidden))
+}
+$('miniToggle').onclick=()=>toggleChart($('chart').hidden)
+document.addEventListener('keydown',e=>{
+  if(e.target.closest('input,textarea,select,button,summary')||e.metaKey||e.ctrlKey)return
+  if(e.key==='m')$('miniToggle').click()
+  if(e.key===' '){e.preventDefault();$('play').click()}
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){pause();seek(Math.max(0,d+(e.key==='ArrowRight'?1:-1)))}
+})
+let lastHUD=0,prevRing=0
+function updateHUD(force=false){
+  if(!total||!prof)return
+  const now=performance.now()
+  if(!force&&playing&&now-lastHUD<120)return
+  lastHUD=now
+  const pos=locationAt(points,d),alt=prof.altitude(d),ground=sample(pos)
+  const msl=prof.valid?Math.round(alt):'—'
+  const leg=points.find(v=>v.at>d)||points.at(-1)
+  $('stats').textContent=msl+' ft MSL · '+cfg.gs+' kt · '+Math.round(d/cfg.gs*60)+' min · '+(leg.at-d).toFixed(1)+' NM to '+leg.id
+  if(prof.valid&&Number.isFinite(ground)&&d>.1&&total-d>.1&&ground>alt+50)$('stats').textContent+=' · BELOW DEM'
+  if(force||!playing||now-prevRing>480){
+    prevRing=now
+    const show=$('glide').checked&&prof.valid
+    const h=show?sample(pos):NaN
+    const agl=alt-h
+    let path=null
+    if(show){
+      warm(pos).then(n=>{if(n)updateHUD(true)})
+      if(agl>cfg.reserve)path=envelope(pos,alt,cfg,sample)
+    }
+    const src=map.getSource('ring')
+    const arcs=[]
+    let arc=[]
+    for(const p of path||[]){
+      if(p)arc.push(p)
+      else{if(arc.length>1)arcs.push(line(arc));arc=[]}
+    }
+    if(arc.length>1)arcs.push(line(arc))
+    if(path||src.hasRing)src.setData(collection(arcs))
+    src.hasRing=!!path
+    $('range').textContent=!$('glide').checked?'':!prof.valid?'Glide & TOD off · invalid profile':!Number.isFinite(h)?'Glide off · DEM unavailable':Math.round(agl)+' ft AGL · '+(path?(path.includes(null)?'DEM gaps · ':'')+'estimate only · no turns, drift or obstacles':'below reserve · no envelope')
+  }
+  drawPlots(pos)
+  if(chart&&!$('chart').hidden&&dot){
+    dot.setLatLng(latlon(pos))
+    if(lockChart&&!chart.getBounds().pad(-.2).contains(dot.getLatLng()))chart.panTo(dot.getLatLng(),{animate:false})
+  }
+}
+function drawPlots(pos){
+  const ctx=$('plot').getContext('2d')
+  ctx.clearRect(0,0,1000,68)
+  const max=samples.reduce((m,s)=>Number.isFinite(s.height)?Math.max(m,s.height):m,Math.max(1,cfg.alt))
+  const verticalScale=55/max
+  let prev=null
+  for(const s of samples){
+    const x=1000*s.at/total,y=62-verticalScale*prof.altitude(s.at)
+    if(!Number.isFinite(s.height)){prev=null;continue}
+    const gap=prof.altitude(s.at)-s.height
+    const low=gap<(Math.min(s.at,total-s.at)<2?-30:500)
+    ctx.fillStyle=low?'#f46359':'#937e63'
+    ctx.fillRect(x,62-verticalScale*s.height,1+1000/samples.length,verticalScale*s.height+4)
+    if(prev&&!low&&prof.valid){
+      ctx.beginPath();ctx.moveTo(...prev);ctx.lineTo(x,y)
+      ctx.strokeStyle='#67e8d2';ctx.lineWidth=4;ctx.stroke()
+    }
+    prev=low?null:[x,y]
+  }
+  ctx.fillStyle='#ffd05c';ctx.fillRect(995*d/total,0,5,68)
+  if($('mini').hidden)return
+  const c=$('mini').getContext('2d')
+  const xs=points.map(v=>v.p[0]),ys=points.map(v=>v.p[1]),x=Math.min(...xs),y=Math.min(...ys)
+  const w=Math.max(...xs)-x,h=Math.max(...ys)-y
+  const scale=Math.min(430/(w||.0001),310/(h||.0001))
+  const xy=([a,b])=>[280+(a-x-w/2)*scale,200-(b-y-h/2)*scale]
+  miniPath=points.map(v=>xy(v.p))
+  c.clearRect(0,0,560,400)
+  c.beginPath();c.strokeStyle='#67e8d2';c.lineWidth=4;c.font='18px monospace'
+  miniPath.forEach(([a,b],i)=>{c.lineTo(a,b);c.fillStyle='white';c.fillRect(a-4,b-4,8,8);if(i===0||i===points.length-1||points.length<10&&!points[i].pattern)c.fillText(points[i].id,a-18,b-10)})
+  c.stroke();c.fillStyle='#ffbd43';c.beginPath();c.arc(...xy(pos),10,0,7);c.fill()
+  c.fillText('N ↑  ROUTE SKETCH',12,26)
+}
+$('plot').onclick=e=>{pause();seek(total*e.offsetX/$('plot').clientWidth)}
+$('mini').onclick=e=>{
+  const x=e.offsetX*560/$('mini').clientWidth,y=e.offsetY*400/$('mini').clientHeight
+  let best=Infinity,at=0
+  for(let i=1;i<miniPath.length;i++){
+    const [a,b]=miniPath[i-1],dx=miniPath[i][0]-a,dy=miniPath[i][1]-b
+    const t=Math.max(0,Math.min(1,((x-a)*dx+(y-b)*dy)/(dx*dx+dy*dy)))
+    const delta=Math.hypot(a+dx*t-x,b+dy*t-y)
+    if(delta<best){best=delta;at=points[i-1].at+t*(points[i].at-points[i-1].at)}
+  }
+  pause();follow=true;seek(at)
+}
+const vfr='https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/VFR_Sectional/MapServer'
+const latlon=p=>[p[1],p[0]]
+let chart,dot,overlay,lockChart=false,chartPath
+function toggleChart(open){
+  $('chart').hidden=!open
+  $('miniToggle').setAttribute('aria-expanded',String(open))
+  document.querySelector('main').classList.toggle('withChart',open)
+  if(map)map.resize()
+  if(!open)return
+  closePane()
+  if(!window.L){
+    toggleChart(false);$('mini').hidden=false;updateHUD(true)
+    notice('Sectional library unavailable · route sketch only');return
+  }
+  if(!chart){
+    chart=L.map('sectional',{minZoom:3,maxZoom:15,zoomSnap:.25})
+    overlay=L.layerGroup().addTo(chart)
+    const tiles=L.tileLayer(vfr+'/tile/{z}/{y}/{x}',{minZoom:8,maxNativeZoom:12,maxZoom:15,attribution:'FAA AIS',updateWhenIdle:true}).addTo(chart)
+    let edition='Edition unverified',missing=false
+    const stamp=()=>$('edition').textContent=(chart.getZoom()<8?'Zoom in to level 8 · sketch only':missing?'Some tiles unavailable':edition)+' · verify current charts'
+    tiles.on('tileerror',()=>{missing=true;stamp()})
+    chart.on('zoomend',stamp)
+    fetch('https://www.arcgis.com/sharing/rest/content/items/6ab79dc5de5743adb3e3b6e3c803aa59?f=json').then(r=>r.json()).then(data=>{
+      const date=data.snippet?.match(/\d{1,2}\/\d{1,2}\/\d{4}/)?.[0]
+      if(date)edition='FAA update '+date
+      stamp()
+    }).catch(()=>{})
+    chart.on('dragstart',()=>lockChart=false)
+    chart.on('click',e=>{
+      let best=Infinity,at=0
+      for(let i=1;i<points.length;i++){
+        const a=chart.latLngToLayerPoint(latlon(points[i-1].p)),b=chart.latLngToLayerPoint(latlon(points[i].p))
+        const c=L.LineUtil.closestPointOnSegment(e.layerPoint,a,b)
+        if(c.distanceTo(e.layerPoint)<best){
+          best=c.distanceTo(e.layerPoint)
+          at=points[i-1].at+(points[i].at-points[i-1].at)*c.distanceTo(a)/(a.distanceTo(b)||1)
+        }
+      }
+      if(best<32){pause();follow=true;seek(at)}
+    })
+    new ResizeObserver(()=>chart.invalidateSize()).observe($('sectional'))
+  }
+  chart.invalidateSize();refreshChart()
+}
+function refreshChart(){
+  if(!points.length)return
+  overlay.clearLayers()
+  chartPath=L.polyline(points.map(v=>latlon(v.p)),{color:'#022c48',weight:7,interactive:false}).addTo(overlay)
+  L.polyline(chartPath.getLatLngs(),{color:'#00ebea',weight:3,interactive:false}).addTo(overlay)
+  for(const v of points){
+    const node=document.createElement('span');node.textContent=v.id
+    L.circleMarker(latlon(v.p),{radius:4,color:'#092a3e',fillColor:'#fff',fillOpacity:1}).bindTooltip(node,{permanent:points.length<12&&!v.pattern,direction:'right',className:'chartFix'}).addTo(overlay)
+  }
+  for(const e of events)if($('cues').checked&&(!$(e.kind)||$(e.kind).checked)){
+    const node=document.createElement('span');node.textContent=e.label
+    L.circleMarker(latlon(locationAt(points,e.at)),{radius:5,color:'#532b00',fillColor:'#ffb849',fillOpacity:1}).bindTooltip(node).addTo(overlay)
+  }
+  dot=L.circleMarker(latlon(locationAt(points,Math.min(d,total))),{radius:8,color:'#10253b',fillColor:'#ffcc37',fillOpacity:1}).addTo(overlay)
+  $('fitChart').click()
+}
+$('fitChart').onclick=()=>{lockChart=false;chart.fitBounds(chartPath.getBounds(),{padding:[25,30],maxZoom:12,animate:false})}
+$('lock').onclick=()=>{lockChart=true;chart.setView(dot.getLatLng(),11)}
+$('closeChart').onclick=()=>toggleChart(false)
+import {nearCases,terrainWarnings,bravo,parseIce,iceWarnings} from './risk.mjs'
+let epoch=0, samples=[],ice=[],checked=false,risks=[]
+async function scan(){
+  const token=++epoch
+  const count=Math.min(20000,Math.ceil(total/.2))
+  const track=Array.from({length:count+1},(_,i)=>({at:i*total/count,p:locationAt(points,i*total/count),height:NaN}))
+  samples=track;checked=false
+  publishRisks()
+  // Limit automatic DEM fetches to regional flights.
+  if(total>500)return
+  for(let i=0;i<track.length;i+=48){
+    if(token!==epoch)return
+    const group=track.slice(i,i+48)
+    await Promise.all(group.map(s=>warm(s.p,0)))
+    for(const s of group)s.height=sample(s.p)
+  }
+  if(token!==epoch)return
+  checked=true;publishRisks();updateHUD(true)
+}
+function publishRisks(){
+  const {out,missing}=terrainWarnings(samples,prof,total)
+  const incomplete=missing||!checked||!prof.valid
+  const checks=reminders(points,airspace,prof,cfg.lead).filter(e=>e.kind!=='TOD'||(!incomplete&&!out.length))
+  risks=[...out,...bravo(points,airspace,prof,cfg.lead),...nearCases(samples),...iceWarnings(points,ice,prof)]
+  if($('freeze').value&&$('freeze').checkValidity()&&prof.valid){
+    const start=samples.find(s=>prof.altitude(s.at)>=Number($('freeze').value))
+    if(start)risks.push({kind:'WX',at:start.at,label:'Freezing level?',detail:'At/above user-entered level. Check moisture, temperature, PIREPs and icing forecasts.'})
+  }
+  const b=checks.filter(e=>e.kind==='B')
+  const warning=!prof.valid?'Profile invalid · TOD & glide off':out.length?out.length+' low/negative terrain margins':total>500?'DEM off >500 NM':incomplete?'Terrain incomplete':'Centerline only · no obstacles'
+  const items=[...risks,...b].sort((a,b)=>a.at-b.at)
+  $('alert').textContent=warning+(b.length?' · B review':'')+(ice.length?' · ICE snapshot':' · icing unchecked')+' ↗'
+  $('alert').classList.toggle('danger',!!out.length||!prof.valid||!!b.length||risks.some(e=>e.kind==='ICE'))
+  $('riskCount').textContent=items.length+' flags'
+  $('riskList').replaceChildren(document.createTextNode(warning+'. 500 ft display threshold except within 2 NM of endpoints (only >30 ft below DEM). No alerts ≠ safe.'))
+  for(const e of items){
+    const btn=document.createElement('button')
+    btn.textContent=e.at.toFixed(1)+' NM · '+e.label+' · '+(e.detail||'Verify shelves and clearance before entry.')
+    btn.onclick=()=>{pause();follow=true;seek(e.at);closePane()}
+    $('riskList').append(btn)
+    if(e.report){
+      const a=document.createElement('a')
+      a.target='_blank';a.rel='noopener';a.textContent='NTSB report ↗'
+      a.href='https://data.ntsb.gov/carol-repgen/api/Aviation/ReportMain/GenerateNewestReport/'+e.report+'/pdf'
+      $('riskList').append(a)
+    }
+  }
+  events=[...checks,...risks].sort((a,b)=>a.at-b.at)
+  if(incomplete||out.length)$('profile').textContent=warning+' · TOD withheld'
+  else $('profile').textContent=prof.goal==null?'No destination elevation':('Target '+prof.goal+' ft MSL · TOD '+(total-prof.tod).toFixed(1)+' NM to end · verify independently')
+  showEvents()
+  if(chart)refreshChart()
+}
+$('alert').onclick=()=>{
+  if(document.querySelector('section').hidden)$('toggle').click()
+  $('riskPanel').open=true
+  $('riskPanel').scrollIntoView({block:'nearest'})
+}
+$('freeze').onchange=()=>{if(total)publishRisks()}
+$('iceFile').onchange=async e=>{
+  const file=e.target.files[0]
+  if(!file)return
+  ice=[]
+  try{
+    if(file.size>2000000)throw Error('File too large')
+    ice=parseIce(JSON.parse(await file.text()))
+    $('iceStatus').textContent='User snapshot · '+ice.length+' polygons · '+ice[0].properties.validTime+' · not live. Check validity!'
+  }catch(err){$('iceStatus').textContent='Not loaded: '+err.message}
+  if(total)publishRisks()
+}
+import {decode} from './weather.mjs'
+const reports=new Map()
+let wxJob=0
+function resetWX(){
+  wxJob++
+  for(const r of reports.values())r.pin?.remove()
+  reports.clear()
+  $('weather').replaceChildren()
+}
+$('wx').onclick=()=>{
+  if(document.querySelector('section').hidden)$('toggle').click()
+  $('wxPanel').open=true
+  $('wxPanel').scrollIntoView({block:'start'})
+}
+function paintWX(){
+  $('weather').replaceChildren()
+  for(const [id,r] of reports){
+    r.pin?.remove()
+    const article=document.createElement('article')
+    $('weather').append(article)
+    if(!r.obs){article.textContent=id+' · '+r.info;continue}
+    const wx=decode(r.obs)
+    const heading=document.createElement('b')
+    heading.textContent=id+' · '+wx.stamp+(wx.stale?' · STALE':'')
+    if(wx.stale)heading.className='stale'
+    const info=document.createElement('div')
+    info.textContent=wx.title+' · '+wx.text+' AGL'
+    const raw=document.createElement('code');raw.textContent=wx.raw
+    article.append(heading,info,raw)
+    if(!wx.stale&&db[id]?.length===1){
+      r.pin=marker('pin wxMarker',id+' · '+wx.title,db[id][0],{offset:[0,-46]})
+      r.pin.getElement().onclick=()=>{$('wx').click();article.scrollIntoView({block:'nearest'})}
+    }
+  }
+}
+async function loadWX(ids){
+  const job=++wxJob
+  if(!ids.length){$('weather').textContent='No ICAO stations identified. Enter a four-letter ID.';return}
+  for(const id of ids){
+    reports.get(id)?.pin?.remove()
+    reports.set(id,{info:'Loading…'})
+  }
+  paintWX()
+  for(const id of ids){
+    if(job!==wxJob)return
+    try{
+      const res=await fetch('https://api.weather.gov/stations/'+id+'/observations/latest',{signal:AbortSignal.timeout(10000)})
+      if(!res.ok)throw Error()
+      const obs=(await res.json()).properties
+      if(job===wxJob)reports.set(id,{obs,info:'Unavailable'})
+    }catch{if(job===wxJob)reports.set(id,{info:'No report · check AWC'})}
+    if(job===wxJob)paintWX()
+  }
+}
+$('wxFetch').onclick=()=>loadWX([...new Set(points.filter(p=>/^K[A-Z]{3}$/.test(p.id)&&Object.hasOwn(fields,p.id)).map(p=>p.id))].slice(0,10))
+$('wxAdd').onclick=()=>{
+  const id=$('station').value.trim().toUpperCase()
+  if(/^K[A-Z0-9]{3}$/.test(id))loadWX([id])
+  else $('station').placeholder='Use Kxxx'
+}
+setInterval(()=>{if(reports.size)paintWX()},60000)
 init().catch(e=>{notice('Preview unavailable. Use a modern WebGL 2 browser.');fail(e)})

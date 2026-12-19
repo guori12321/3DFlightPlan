@@ -2,11 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="strict-origin">
 <title>3DFlightPlan · Fly it before you fly it</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.css">
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
 <script type="module" src="./app.js"></script>
 </head>
@@ -18,20 +20,82 @@
 <form id="plan">
 <label for="route">ROUTE · US LOWER 48</label>
 <textarea id="route" required maxlength="1500" spellcheck="false" placeholder="Paste ForeFlight identifiers">KRHV VPCAL KLVK SALAD VPWAL KCCR SGD O69</textarea>
-<div class="row"><button class="primary">Preview route</button><button type="button" id="reverse">Reverse</button></div>
+<div class="row"><button class="primary">Preview route</button><button type="button" id="reverse">Reverse</button><button type="button" id="copy">Copy</button></div>
 </form>
 <div role="alert" id="error"></div>
+<div id="layers">
+<label><input type="checkbox" id="B" checked>Bravo</label>
+<label><input type="checkbox" id="C" checked>Charlie</label>
+<label><input type="checkbox" id="D" checked>Delta</label>
+<label><input type="checkbox" id="glide">Glide</label>
+<label><input type="checkbox" id="cues" checked>Briefing points</label>
+</div>
+<div id="limits">Tap a shaded area for limits · not live</div>
+<details id="wxPanel"><summary>Weather · clouds &amp; visibility</summary>
+<p>NWS station observations · not forecasts. Heights ft AGL at station. BKN / OVC / VV set ceiling. VV = vertical visibility into obscuration, not fog depth. FG = fog, BR = mist. Fog and cloud tops unknown.</p>
+<div class="row"><input id="station" aria-label="Station ICAO" placeholder="KLVK" maxlength="4"><button id="wxAdd">Check</button></div>
+<button id="wxFetch">Load route METARs</button>
+<small>On request only. Sends selected station IDs to weather.gov, not your whole flight plan. Reports &gt;75 min old marked stale.</small>
+<div id="weather"></div>
+<a href="https://aviationweather.gov/gfa/?tab=clouds" target="_blank" rel="noopener">Check AWC cloud guidance ↗</a>
+</details>
+<details id="riskPanel"><summary>Risk review · <span id="riskCount">loading</span></summary>
+<div id="riskList"></div>
+<p>Centerline DEM only, ~0.2 NM spacing. No obstacle, corridor, aircraft performance, TFR or live weather checks. Margins are visual filters, not minima. B/C/D FAA geometry snapshot · Oct 2026. Check current charts and NOTAMs.</p>
+<label>Freezing level ft MSL (optional)<input type="number" min="0" max="40000" step="100" id="freeze" placeholder="Unknown"></label>
+<p>Compare with moisture and temperature along your flight. Icing can occur outside marked areas. <a href="https://aviationweather.gov/gfa/?tab=ice" target="_blank" rel="noopener">AWC icing ↗</a> · <a target="_blank" rel="noopener" href="https://aviationweather.gov/api/data/gairmet?format=geojson&amp;hazard=ice">Open ICE GeoJSON ↗</a></p>
+<label>Import AWC ICE GeoJSON<input type="file" id="iceFile" accept=".json,.geojson,application/json"></label>
+<div id="iceStatus">No icing forecast loaded</div>
+</details>
+<label id="joinRow" hidden>KRHV arrival demo · <select id="join"><option value="31R">31R right downwind</option><option value="31L">31L left downwind</option><option value="13R">13R right downwind</option><option value="13L">13L left downwind</option><option value="">Original route</option></select></label>
+<details id="settings" open><summary>Flight profile · C172S</summary>
+<div class="grid">
+<label>Cruise ft MSL<input id="alt" type="number" min="0" max="18000" value="3500"></label>
+<label>GS kt<input id="gs" type="number" min="30" max="400" value="110"></label>
+<label>Descent fpm<input id="fpm" type="number" min="100" max="2000" value="500"></label>
+<label>End ft AFE<input id="target" type="number" min="0" max="5000" value="1000"></label>
+<label>Lead NM<input id="lead" type="number" min="1" max="30" value="7"></label>
+<label>Glide : 1<input id="ratio" type="number" min="1" max="60" value="9" step=".1"></label>
+<label>Reserve ft<input id="reserve" type="number" min="0" max="5000" value="500"></label>
+<label>Wind kt<input id="wind" type="number" min="0" max="60" value="0"></label>
+<label>From °T<input id="from" type="number" min="0" max="360" value="0"></label>
+<label>Playback<select id="speed"><option>1</option><option>10</option><option selected>60</option><option>120</option></select> ×</label>
+</div>
+<div id="profile"></div>
+<small>500 fpm climb · target over destination or at demo downwind, not assigned TPA. Glide: C172S 68 KIAS example · coarse DEM, headwind penalty only. No turns, drift or obstacles. Verify POH. Briefing points are not instructions.</small>
+</details>
+<details><summary>Runway &amp; traffic pattern</summary>
+<select id="field" aria-label="Airport"></select><select id="runway" aria-label="Runway"></select>
+<div class="row"><button id="departure">Departure</button><button id="arrival">Arrival</button><button id="lap">Circuit</button></div>
+<div id="patternInfo"></div>
+<small>Illustration only · no ATC, noise or local procedures. Overview clears diagram.</small>
+</details>
+<details><summary>Briefing list · estimated</summary><div id="list"></div>
+<small>First potential entry per area only. Check controlling facility, hours, exclusions, instructions and current charts. Not a call point or authorization. B requires clearance; establish two-way communications before C/D entry.</small></details>
 <details><summary>Formats &amp; map sources</summary>
 Space-separated airport, navaid and fix IDs, DCT or decimal lat,lon. Include both airports. Expand airways and procedures first. Example: KRHV KLVK KTVL.
-<p>FAA NASR · 26 Nov 2026 snapshot. Ground trace only, no altitude or clearance model. Your route is parsed locally; map providers receive your IP and viewed tile areas.</p>
+<p>FAA NASR · 26 Nov 2026 snapshot. Airspace retrieved 19 Dec 2026. Illustrative ground trace only. Your route is parsed locally; map providers receive your IP and viewed tile areas.</p>
 <a href="https://github.com/guori12321/3DFlightPlan#sources">Credits &amp; limitations ↗</a>
 </details>
 </section>
 <div id="notice" role="status">Loading map…</div>
+<button id="toggle" aria-expanded="true">Hide plan</button>
+<button id="miniToggle" aria-controls="chart" aria-expanded="false">VFR chart</button>
+<div id="chart" hidden>
+<div class="row"><b>FAA Sectional</b><button id="fitChart">Fit</button><button id="lock">Follow</button><button id="closeChart" aria-label="Close chart">×</button></div>
+<div id="sectional"></div>
+<small id="edition">FAA AIS · edition unverified · not for navigation</small>
+</div>
+<button id="compact" aria-label="Compact controls" aria-pressed="false">Focus</button>
+<button id="wx" aria-label="Weather">WX</button>
+<canvas id="mini" width="560" height="400" hidden></canvas>
 <aside>
+<button id="alert" aria-label="Open risk review">Terrain pending · WX not checked</button>
 <div class="row"><strong id="leg">Route preview</strong><output id="distance"></output></div>
+<div id="stats"></div><div id="range"></div>
+<canvas id="plot" width="1000" height="68" aria-label="Illustrative altitude profile"></canvas>
 <input type="range" aria-label="Route progress" min="0" max="10000" value="0" id="slider">
-<div class="row"><button class="primary" id="play">▶ Fly</button><button id="follow">Follow</button><button id="overview">Overview</button><button id="flat">2D</button></div>
+<div class="row"><button class="primary" id="play">▶ Fly</button><button id="follow">Follow</button><button id="forward">Ahead</button><button id="overview">Overview</button><button id="flat">2D</button></div>
 <div id="stops"></div>
 </aside>
 </main>
