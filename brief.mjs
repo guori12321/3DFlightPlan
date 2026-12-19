@@ -1,3 +1,4 @@
+import {renderNearby,renderWind,renderLog} from './navtools.mjs?v=tools1'
 // Local snapshot only. Never infer a clearance, active frequency or ramp position.
 const guides={
   O69:['Visitor rows by the terminal and A2; separate single and twin/turbine areas. Avoid tenant rows.','100LL self-service marked next to the terminal and main gate.','City airfield map','https://storage.googleapis.com/proudcity/petalumaca/uploads/2023/08/Airfield-Map-O69.pdf'],
@@ -113,7 +114,7 @@ function frequencies(body,{list}){
   if(!list.length)body.append(elt('p','No matching public airport references.'))
   for(const {a,role,at} of list){
     const group=elt('details')
-    group.append(elt('summary',a.id+' · '+role+' · '+at.toFixed(1)+' NM'))
+    group.append(elt('summary',a.id+' · '+role+(Number.isFinite(at)?' · '+at.toFixed(1)+' NM':'')))
     group.open=role==='Arrival'||role==='Pattern'||role==='Start / return'
     if(!a.com.length)group.append(elt('p','No matching frequencies.'))
     for(const row of [...a.com].sort((x,y)=>order(x)-order(y))){
@@ -158,6 +159,14 @@ export function setupBrief(load,state,pause,closeOthers){
   async function show(view){
     const seq=++token
     for(const b of pane.querySelectorAll('[data-view]'))b.setAttribute('aria-pressed',String(b.dataset.view===view))
+    pane.dataset.view=view
+    if(view==='log'||view==='wind'){
+      const s=state()
+      pane.scrollTop=0;body.replaceChildren()
+      if(view==='log')renderLog(body,s,s.jump)
+      else renderWind(body,s)
+      return
+    }
     body.replaceChildren(elt('p','Loading airport snapshot…'))
     pane.scrollTop=0
     let data
@@ -168,12 +177,21 @@ export function setupBrief(load,state,pause,closeOthers){
       return
     }
     if(seq!==token)return
-    const {points,bands,practice,runways,fields}=state()
+    const s=state(),{points,bands,practice,runways,fields}=s
     const result=briefing(data.airports,points,bands,practice)
     body.replaceChildren()
     if(view==='dest')destination(body,result,runways,fields,data.tpp)
     if(view==='com')frequencies(body,result)
     if(view==='clips')clips(body,result)
+    if(view==='near')renderNearby(body,s,data.airports,a=>{
+      const back=elt('button','← Nearby airports')
+      back.onclick=()=>show('near')
+      pane.scrollTop=0
+      body.replaceChildren(back)
+      destination(body,{dest:a},runways,fields,data.tpp)
+      frequencies(body,{list:[{a,role:'Reference',at:null}]})
+    },s.draft)
+    body.append(link('FAA NOTAM Search','https://notams.aim.faa.gov/notamSearch/'))
     body.append(link('Check current FAA Chart Supplement','https://www.faa.gov/air_traffic/flight_info/aeronav/digital_products/dafd/'))
   }
   button.onclick=()=>{

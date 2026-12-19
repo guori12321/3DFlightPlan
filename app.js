@@ -1,5 +1,6 @@
+import {setupLibrary} from './navtools.mjs?v=tools1'
 import {archerDefaults} from './performance.mjs?v=plan1'
-import {setupBrief} from './brief.mjs?v=brief1'
+import {setupBrief} from './brief.mjs?v=tools1'
 import {fuelPlan} from './fuel.mjs?v=plan1'
 import {flank,evaluateProximity,groupAlerts,nextAlert} from './proximity.mjs?v=dash1'
 import {editor} from './edit-route.mjs?v=bay4'
@@ -43,7 +44,14 @@ function pause(){
   $('play').textContent='▶ Fly'
 }
 const radio=radioPanel(at=>{pause();follow=true;seek(at)},pause)
-const hideBrief=setupBrief(load,()=>({points,bands:allBands,practice:drill?.code,runways,fields}),pause,()=>{
+const hideBrief=setupBrief(load,()=>({points,bands:allBands,practice:drill?.code,runways,fields,db,d,prof,cfg,fuel,departureUTC,samples,checked,aircraftName,
+  jump:at=>{hideBrief();pause();follow=true;seek(at)},
+  draft:(start,end)=>{
+    hideBrief();if($('flightPanel').hidden)$('toggle').click()
+    chooseMode(true);$('airportFrom').value=start;$('airportTo').value=end
+    $('departureTime').value='';updateTime();$('airportFrom').focus()
+  }
+}),pause,()=>{
   closePane()
   if(!$('radio').hidden)showRadio(false)
   if(innerWidth<=1100)toggleChart(false)
@@ -637,6 +645,7 @@ function readSettings(){
 function refresh(){
   if(!total)return
   clearTimed()
+  hideBrief()
   const prev=cfg
   cfg=readSettings()
   if(drill)cfg.gs=80
@@ -702,8 +711,8 @@ $('compact').onclick=()=>{
   if(compact){hideBrief();document.querySelector('section').hidden||$('toggle').click();$('mini').hidden=true}
 }
 $('copy').onclick=async()=>{
-  if(!original)return
-  try{await navigator.clipboard.writeText(original);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy',1300)}
+  if(!$('route').value.trim())return
+  try{await navigator.clipboard.writeText($('route').value.trim());$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy',1300)}
   catch{ $('route').select() }
 }
 matchMedia('(max-width:460px)').addEventListener('change',e=>{
@@ -1160,6 +1169,12 @@ function chooseMode(pair){
     $('airportTo').value=ids.at(-1)
   }
 }
+setupLibrary(()=>db,text=>{
+  chooseMode(false)
+  $('route').value=text
+  $('error').textContent=''
+  syncDraft()
+})
 $('ownRoute').onclick=()=>chooseMode(false)
 $('twoFields').onclick=()=>chooseMode(true)
 for(const id of ['airportFrom','airportTo','levelFamily'])$(id).oninput=clearComparison

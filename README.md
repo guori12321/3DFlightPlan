@@ -2,7 +2,7 @@
 
 **Fly it before you fly it.** [Open the free preview](https://guori12321.github.io/3DFlightPlan/)
 
-Paste your route or compare drafts between two US airports. Rehearse with C172S or PA-28-181 profiles and optional weather at estimated arrival times. Orbit the aircraft at its simulated altitude. See how the route passes over ridges and under airspace shelves, then compare the same spot on the terrain profile and an FAA sectional. No installation or sign-in required.
+Paste your route or compare drafts between two US airports. Rehearse with C172S or PA-28-181 profiles and optional weather at estimated arrival times. Orbit the aircraft at its simulated altitude. See how the route passes over ridges and under airspace shelves, then compare the same spot on the terrain profile and an FAA sectional. Open the leg-by-leg navlog, compare nearby airports, check runway wind components, and exchange GPX routes. No installation or sign-in required.
 
 ![East Bay Chase view showing the airborne track, its projection on the hills, the nearest Delta layer with a dashed ground footprint, the FAA sectional and the route profile](docs/screenshots/chase.jpg)
 
@@ -26,9 +26,22 @@ On high-density displays, repeated slow frames can temporarily reduce 3D render 
 
 ![Two-airport plan with Archer II selected, takeoff date, speed assumptions and climb and descent points](docs/screenshots/planner.jpg)
 
+### Route files and local library
+
+In **Flight plan → My route → Route files & saved routes**, import one GPX route or Garmin XML FPL. Alternatively, paste route XML into the route box. Unsupported tracks, invalid coordinates, multiple routes and ambiguous references are rejected. Limits: 2 MB, 100 fixes, 1,500 characters in the resulting route. Coordinates are retained (rounded to seven decimal places) unless the identifier uniquely resolves within 0.005 NM. Check nonmatching airports: coordinate-only endpoints have no airport profile.
+
+- **Export GPX** writes the draft's original fixes, not altitude constraints, overlays, runway demos or procedures. The [GPX 1.1](https://www.topografix.com/GPX/1/1/) file is for preview, not transfer to aircraft avionics.
+- **Save locally** remembers up to 50 route strings and names on this browser, not aircraft, departure time or weather. **Load draft** does not start network lookups or replace the active preview until you request planning or preview. Recheck all settings.
+
 ### Brief the route without covering the map
 
 Select **Brief** after previewing a route. It opens on **Airport**, pauses playback and fetches a separate ~295 KiB airport index. Hide the panel or press Escape to return. Neither frequencies nor videos are on the main map.
+
+- **Navlog** shows the preview split at fixes and modeled climb/descent transitions. Click a row to seek. Courses are approximate ground tracks in degrees true, not headings. Curved segments have no single course. Leg fuel excludes the start allowance; remaining fuel includes it when supplied. Minimum sampled AGL includes runway proximity and is not obstacle clearance. The log is a snapshot; reopen after terrain loads. **Download CSV** or **Print / PDF** for an offline copy. Timing boundaries are mathematical even if terrain warnings suppress the map's descent marker.
+- **Nearby** lists up to eight public airports within 100 NM of the paused position or destination, with minimum runway length and listed fuel filters. Straight-line cruise time and gallons ignore climb, routing, reserve, winds and approaches. **Details** includes a runway sketch and communication references where available. **Compare** stages a new airport pair from your original departure or from your destination. It does not fly direct from the cursor or establish airport suitability.
+- **Wind** accepts a manually entered true wind (from), steady speed and optional gust in knots. Compares head/tail and left/right crosswind components using approximate runway axes from endpoint coordinates. No runway, performance or crosswind-limit recommendation. Check [FAA NOTAM Search](https://notams.aim.faa.gov/notamSearch/) and get a full briefing separately.
+
+![Leg-by-leg Navlog for the example route, with climb timing, fuel and sampled terrain alongside the 3D view](docs/screenshots/navlog.jpg)
 
 - **Airport** shows the matched destination (or pattern airport), elevation, runway dimensions, a north-up runway sketch, listed transient storage, fuel codes and links to FAA airport diagrams where published in the snapshot. The index includes 4,467 public-use airports and 757 diagram links. The sketch has **no taxiways**. No airport match is inferred from a coordinate alone.
 - **Parking and fuel:** O69, KRHV and KHAF include local ramp map links. KLVK and KTRK include operator information. Elsewhere, a listed service is not a verified location. Check availability, fees, compatibility and assignments directly. For the sample arrival at O69, see the [city visitor and fuel map](https://storage.googleapis.com/proudcity/petalumaca/uploads/2023/08/Airfield-Map-O69.pdf).
@@ -90,6 +103,6 @@ This independent viewer accepts space-separated identifiers, DCT and signed deci
 
 ## Privacy and hosting
 
-Static GitHub Pages site. Route parsing runs in the browser. No account, analytics, tile proxy, shared API key or server-side route storage. GitHub and CDN receive page/resource requests. Map providers receive IP and requested tile coordinates, which may reveal locations. Respect provider limits; availability is not guaranteed.
+Static GitHub Pages site. Route files are parsed in the browser. Explicitly saved routes use localStorage visible to the same origin; avoid saving private routes on shared devices. No account, analytics, tile proxy, shared API key or server-side route storage. GitHub and CDN receive page/resource requests. Map providers receive IP and requested tile coordinates, which may reveal locations. Respect provider limits; availability is not guaranteed.
 
 Opening YouTube or loading a player contacts YouTube; searches disclose the displayed airport IDs. WX and comparison queries disclose station identifiers to NWS. Timed weather checks send rounded coordinates (0.01°) along candidate routes to NWS; forecast matching happens locally. Other tile providers include FAA ArcGIS. Run locally: `python3 -m http.server 8000 --bind 127.0.0.1`, open http://127.0.0.1:8000/ in a modern WebGL2 browser. Network access required. Run tests with `node --test`.

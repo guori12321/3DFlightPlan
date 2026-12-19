@@ -7,16 +7,16 @@
 <title>3DFlightPlan · Fly it before you fly it</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.css">
 <link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./flight.css?v=plan1">
+<link rel="stylesheet" href="./flight.css?v=tools1">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
-<script type="module" src="./app.js?v=plan1"></script>
+<script type="module" src="./app.js?v=tools1"></script>
 </head>
 <body>
 <header><strong><i>✈</i> 3DFlightPlan</strong><nav id="tools" aria-label="Flight planning">
 <button id="toggle" aria-expanded="true" aria-controls="flightPanel">Flight plan</button>
-<button id="openBrief" aria-controls="tripBrief" aria-expanded="false" title="Airport, route frequencies and YouTube">Brief</button>
+<button id="openBrief" aria-controls="tripBrief" aria-expanded="false" title="Navlog, nearby airports, winds, frequencies and videos">Brief</button>
 <button id="patterns" aria-label="Traffic pattern">Pattern</button>
 <button id="wx" aria-label="Weather">WX</button>
 <button id="backRoute" hidden>Exit pattern</button>
@@ -63,7 +63,7 @@
 <div id="tripBrief" role="region" aria-label="Route briefing" hidden>
 <div class="briefHead">
 <div class="paneTitle"><b>Route briefing</b><button id="closeBrief" class="hidePanel">Hide brief</button></div>
-<div class="row"><button data-view="dest">Airport</button><button data-view="com">Frequencies</button><button data-view="clips">Videos</button></div>
+<div class="row"><button data-view="dest">Airport</button><button data-view="com">Frequencies</button><button data-view="clips">Videos</button><button data-view="log">Navlog</button><button data-view="near">Nearby</button><button data-view="wind">Wind</button></div>
 <small>FAA snapshot · 26 Nov – 24 Dec 2026 · not live<br>Rehearsal only · verify current charts &amp; NOTAMs</small>
 </div>
 <div id="briefBody"></div></div>
@@ -84,6 +84,14 @@
 <label for="route">ROUTE · US LOWER 48</label>
 <textarea id="route" required maxlength="1500" spellcheck="false" placeholder="Paste ForeFlight identifiers">KRHV VPCAL KLVK SALAD VPWAL KCCR SGD O69</textarea>
 <div class="row"><button type="button" id="previewOnly" title="Use current profile without planning or fetching weather">Quick view</button><button type="button" id="reverse">Reverse</button><button type="button" id="copy">Copy</button></div>
+<details id="library"><summary>Route files &amp; saved routes</summary>
+<small>Import a file or paste a single GPX route or Garmin XML FPL into the route box. Coordinates only. No tracks, procedures or altitude import. Read locally.</small>
+<div class="toolRow"><label class="filePick">Import GPX / FPL<input type="file" id="importFile" accept=".gpx,.fpl,.xml"></label><button type="button" id="exportFile">Export GPX</button></div>
+<div class="toolRow"><input id="routeName" autocomplete="off" aria-label="Saved route name" placeholder="Optional name" maxlength="48"><button type="button" id="saveRoute">Save locally</button></div>
+<select id="savedRoutes" aria-label="Saved routes"></select>
+<div class="toolRow"><button type="button" id="restoreRoute">Load draft</button><button type="button" id="forgetRoute">Remove</button></div>
+<small id="fileStatus" role="status">Only the route text and name are saved in this browser.</small>
+</details>
 </div>
 <div class="row" id="pairInputs" hidden>
 <label>FROM<input id="airportFrom" maxlength="6" placeholder="KRHV" disabled required></label>

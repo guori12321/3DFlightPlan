@@ -439,3 +439,31 @@ main .paneTitle button.hidePanel:hover{border-color:#7496a9;background:#214054;c
 #timeRow select{max-width:40%}
 #flightPanel{overscroll-behavior:contain}
 @media(max-width:420px){#plan button,#plan select{font-size:12px}#plan .row{gap:4px}#plan button{padding:9px 5px}}
+.briefHead .row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.briefHead{z-index:1}
+#library{border:1px solid #355367;border-radius:9px;padding:8px 10px;background:#102b3c;color:#aeeae1}
+#library summary{font-weight:600}
+#library select{width:100%}
+.toolRow{display:flex;gap:6px;margin:8px 0;align-items:center}
+.toolRow>*{flex:1;min-width:0}
+.toolRow button,.filePick{padding:8px 4px;white-space:normal;font:600 12px system-ui;text-align:center}
+.filePick{position:relative;background:#1c3446;border:1px solid #385467;border-radius:8px;cursor:pointer}
+.filePick input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.filePick:focus-within{outline:2px solid #98f7df}
+#routeName{background:#13283a;padding:8px;color:#fff;border:1px solid #365369;border-radius:7px}
+.toolRow select{display:block;width:100%}
+.logLeg{display:grid;gap:3px;background:#112d40;text-align:left;font:13px/1.4 system-ui;color:#deebf7;margin:8px 0;white-space:normal;overflow-wrap:anywhere;width:100%;padding:10px}
+.logLeg b{color:#80edd7;font-size:14px}
+.logLeg:hover{background:#1a4255}
+.paperLog{display:none}
+@media print{
+  @page{size:landscape;margin:10mm}
+  body:has(#tripBrief[data-view=log]:not([hidden])){display:block;height:auto;color:black;background:white}
+  body:has(#tripBrief[data-view=log]:not([hidden])) :is(header,footer,main>*:not(#tripBrief),.briefHead,.toolRow,.logLeg){display:none!important}
+  main:has(#tripBrief[data-view=log]:not([hidden])),#tripBrief[data-view=log]:not([hidden]){display:block;position:static;overflow:visible;max-height:none;width:auto;height:auto;background:white;color:black;box-shadow:none;border:none;padding:0}
+  #tripBrief[data-view=log] small{color:#333}
+  #tripBrief[data-view=log] .paperLog{display:table;border-collapse:collapse;margin-top:10px;font:9pt system-ui;width:100%}
+  .paperLog :is(th,td){padding:3px;border:1px solid #999;overflow-wrap:anywhere}
+  .paperLog tr{break-inside:avoid}
+  .paperLog:after{display:table-caption;content:"3DFlightPlan • Rehearsal only — NOT FOR NAVIGATION";font-weight:bold}
+}
