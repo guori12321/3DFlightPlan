@@ -499,8 +499,8 @@ function paintWX(){
     heading.textContent=id+' · '+wx.stamp+(wx.stale?' · STALE':'')
     if(wx.stale)heading.className='stale'
     const info=document.createElement('div')
-    info.textContent=wx.title+' · '+wx.text+' AGL'
-    const raw=document.createElement('code');raw.textContent=wx.raw
+    info.textContent=wx.title+' · '+wx.text
+    const raw=document.createElement('code');raw.textContent=wx.raw||'NWS observation · raw METAR unavailable'
     article.append(heading,info,raw)
     if(!wx.stale&&db[id]?.length===1){
       r.pin=marker('pin wxMarker',id+' · '+wx.title,db[id][0],{offset:[0,-46]})

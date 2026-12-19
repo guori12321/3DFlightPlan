@@ -13,3 +13,9 @@ test('Obscuration is vertical visibility, never fog top',()=>{
  assert.equal(read('1 1/2SM BR VV///').ceiling,null)
  assert.equal(decode({}).stale,true)
 })
+test('NWS CLR sensor limit is not a cloud layer or a ceiling',()=>{
+ const a=decode({rawMessage:'',windSpeed:{value:0,unitCode:'wmoUnit:km_h-1'},cloudLayers:[{amount:'CLR',base:{value:3810,unitCode:'wmoUnit:m'}}]})
+ assert.equal(a.text,'Calm · CLR')
+ assert.equal(a.layers.length,0)
+ assert.equal(a.ceiling,undefined)
+})
