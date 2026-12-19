@@ -18,19 +18,17 @@
 <main>
 <div id="map"></div>
 <div id="instruments">
-  <svg id="chasePlane" viewBox="0 0 144 62" aria-hidden="true" hidden>
-    <g stroke="#102537" stroke-width="1.4" stroke-linejoin="round">
-      <path fill="#d5ebf7" d="M7 24 64 16 81 16 137 24 136 28 82 24 62 24 8 28Z"/>
-      <path stroke="#a4cbd6" d="M29 25 66 41M115 25 78 41"/>
-      <path fill="#f6fbfb" d="M60 30Q60 12 72 12T84 30L76 45 68 45Z"/>
-      <path fill="#254f69" d="M62 24 64 17 80 17 82 24Z"/>
-      <path fill="#f28b43" d="M61 29 83 29 79 36 65 36Z"/>
-      <path fill="#e1ecf2" d="M43 40 69 36H75L101 40 100 44H44Z"/>
-      <path fill="#f98745" d="M69 44 70 7 74 7 75 44Z"/>
-      <path stroke="#fff" stroke-width="2" d="M70 16H74"/>
-      <circle cx="7" cy="25" r="2.6" fill="#ff5252"/><circle cx="137" cy="25" r="2.6" fill="#54ffd2"/>
-    </g>
-  </svg>
+  <canvas id="chasePlane" width="400" height="300" aria-hidden="true" hidden></canvas>
+  <div id="viewTools" role="group" aria-label="Camera controls">
+    <button id="zoomIn" title="Zoom in" aria-label="Camera zoom in">+</button>
+    <button id="zoomOut" title="Zoom out" aria-label="Camera zoom out">−</button>
+    <button id="resetView" title="Reset view (R)" aria-label="Reset camera">↺</button>
+  </div>
+  <div id="orbitTools">
+    <button id="panView" title="Switch between aircraft lock and free map pan">Free pan</button>
+    <span id="angles"></span>
+  </div>
+  <div id="viewHint" hidden>Drag to orbit &amp; tilt · scroll or pinch to zoom · double-tap to reset</div>
   <div class="hud" id="altimeter"><small>PLAN · FT MSL</small><b id="planAlt">—</b>
   <div><button id="lower" aria-label="Lower cruise 500 feet">−</button><button id="higher" aria-label="Raise cruise 500 feet">+</button><span id="cruise"></span></div></div>
   <button id="ridge" class="hud" title="Jump to the highest sampled terrain ahead"><small id="look">HIGH POINT · NEXT 10 NM</small><b id="nextHeight">—</b><span id="nextGap">Sampling…</span></button>
@@ -116,7 +114,7 @@ Space-separated airport, navaid and fix IDs, DCT or decimal lat,lon. Include bot
 <div id="key"><span>PLAN</span><span>GROUND</span><span>LOW MARGIN</span><span>FT MSL</span><button id="peak">Route high point</button></div>
 <canvas id="plot" width="1000" height="120" aria-label="Route centerline terrain and altitude profile in feet MSL. Tap to seek."></canvas>
 <input type="range" aria-label="Route progress" min="0" max="10000" value="0" id="slider">
-<div class="row" id="camera"><button class="primary" id="play">▶ Fly</button><button id="follow">Chase</button><button id="forward">Ahead</button><button id="overview">Overview</button><button id="flat">2D</button></div>
+<div class="row" id="camera"><button class="primary" id="play">▶ Fly</button><button id="follow">Chase</button><button id="forward">Ahead</button><button id="topView">Top</button><button id="overview">Overview</button><button id="flat">2D</button></div>
 <div id="stops"></div>
 </aside>
 </main>

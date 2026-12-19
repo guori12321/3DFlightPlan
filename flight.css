@@ -29,6 +29,30 @@ main #map,main.withChart #map,#instruments{position:absolute;inset:0 var(--panel
 #chasePlane[hidden],.plane[hidden]{display:none!important}
 #chasePlane{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:clamp(80px,11vw,148px);filter:drop-shadow(0 4px 5px #01162577)}
 .plane,.summit,.event{opacity:1!important}
+#map .orbiting canvas{touch-action:none;cursor:grab}
+#map .orbiting canvas:active{cursor:grabbing}
+#viewTools,#orbitTools{position:absolute;display:flex;gap:4px;pointer-events:auto}
+#viewTools{right:10px;top:14px;flex-direction:column}
+#orbitTools{bottom:12px;right:12px;flex-direction:column;align-items:end}
+#viewTools button,#orbitTools button{min-height:36px;min-width:36px;background:#0d2536ee;border-color:#6e8a9a;color:#f7ffff;padding:3px 8px;font-size:20px}
+#orbitTools button{font-size:12px}
+#angles,#viewHint{font:600 11px system-ui;background:#0a1d2eee;padding:5px 9px;border-radius:7px;color:#cbece9;pointer-events:none}
+#viewHint{position:absolute;top:14px;left:50%;transform:translateX(-50%);max-width:38%;text-align:center}
+#viewTools button:hover,#orbitTools button:hover{color:#67e8d2;border-color:#67e8d2}
+@media(max-width:1100px){
+  #viewTools{right:5px;top:8px}
+  #viewHint{top:102px;max-width:78%;width:max-content}
+  #orbitTools{bottom:5px;right:5px}
+  #angles{font-size:10px;padding:3px 5px}
+  #orbitTools button{min-height:32px}
+}
+@media(max-width:480px),(max-height:560px){
+  #angles{display:none}
+  #camera{gap:3px}
+  #camera button{padding:4px 2px;font-size:11px}
+  #viewHint{top:88px;font-size:10px}
+}
+@media(max-height:480px){#viewHint{display:none}}
 .summit{z-index:1}
 .terrainFlag{color:#ffdcc3;background:#582423;border-color:#ff987e;opacity:1!important;pointer-events:none}
 #map .maplibregl-ctrl-attrib.maplibregl-compact{margin:0 0 6px 6px}

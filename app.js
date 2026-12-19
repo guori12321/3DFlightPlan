@@ -1,6 +1,9 @@
 import {parse} from './route.mjs'
+import {controls, courseAt, wrap} from './camera.mjs'
+import {drawAircraft} from './aircraft.mjs'
+let camera,mode='chase',course=0,airspaceTimer,airspacePopup
 import {locationAt,profile,reminders,offset,glide,circuit,join} from './model.mjs'
-let fields,airspace,runways,original,prof,events=[],labels=[],cfg,forward=false,nearby=[],runwayPairs=[],miniPath=[]
+let fields,airspace,runways,original,prof,events=[],labels=[],cfg,runwayPairs=[],miniPath=[]
 const collection=features=>({type:'FeatureCollection',features})
 const line=coordinates=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates}})
 async function load(name){
@@ -29,17 +32,61 @@ function seek(distance){
   const i=points.findLastIndex((v,j)=>v.at<=d&&j<points.length-1)
   const a=points[i],b=points[i+1],f=(d-a.at)/(b.at-a.at)
   const pos=a.p.map((x,k)=>x+(b.p[k]-x)*f)
-  plane.setLngLat(pos).setRotation(a.bearing-90)
+  course=courseAt(points,d)
+  plane.setLngLat(pos).setRotation(course-90)
   $('leg').textContent=a.id+' → '+b.id
   $('distance').textContent=d.toFixed(1)+' / '+total.toFixed(1)+' NM'
   $('slider').value=10000*d/total
-  if(follow)map.jumpTo({center:pos,bearing:flat?0:a.bearing,pitch:flat?0:forward?74:66,zoom:flat?10:b.pattern?13:forward?12:11.6})
+  camera.lock(follow&&!flat)
+  if(follow){
+    if(flat)map.jumpTo({center:pos,bearing:0,pitch:0,zoom:map.getZoom()})
+    else positionCamera(pos)
+  }
   updateHUD()
+}
+function positionCamera(pos){
+  const {yaw,pitch,zoom}=camera.state
+  const dw=points.find(p=>p.pattern)
+  const close=dw?Math.max(0,Math.min(1,(d-dw.at+2)/2)):0
+  map.jumpTo({center:pos,bearing:course+yaw,pitch,zoom:Math.min(16,zoom+1.3*close)})
+  displayView()
+}
+function displayView(){
+  const locked=follow&&!flat
+  const chase=locked&&mode!=='ahead'
+  $('chasePlane').toggleAttribute('hidden',!chase)
+  plane.getElement().hidden=chase
+  if(chase)drawAircraft($('chasePlane'),wrap(map.getBearing()-course),map.getPitch())
+  const yaw=Math.round(wrap(map.getBearing()-course))
+  const where=yaw===0?'Ahead':Math.abs(yaw)+'° '+(yaw>0?'R':'L')
+  $('angles').textContent=locked?where+' · '+Math.round(90-map.getPitch())+'° down':flat?'North up':'Free map'
+  $('panView').textContent=locked?'Free pan':'Rejoin'
+  for(const [id,name] of [['follow','chase'],['forward','ahead'],['topView','top']]){
+    const on=locked&&name===mode
+    $(id).classList.toggle('on',on)
+    $(id).setAttribute('aria-pressed',String(on))
+  }
+  $('overview').classList.toggle('on',!follow&&!flat)
+}
+function switchCamera(name){
+  if(!total)return
+  clearTimeout(airspaceTimer)
+  airspacePopup?.remove()
+  closePane()
+  camera.setMode(name,follow&&!flat)
+  mode=name;flat=false;follow=true
+  $('flat').textContent='2D'
+  seek(d)
+}
+function unlock(){
+  follow=false
+  camera.lock(false)
+  pause()
+  if(total)displayView()
 }
 function overview(){
   if(!total)return
-  pause()
-  follow=false
+  unlock()
   map.getSource('pattern').setData(collection([]))
   $('patternInfo').textContent=''
   const bounds=new maplibregl.LngLatBounds()
@@ -95,12 +142,22 @@ $('plan').onsubmit=e=>{e.preventDefault();preview()}
 $('reverse').onclick=()=>{$('route').value=$('route').value.trim().split(/\s+/).reverse().join(' ');preview()}
 $('slider').oninput=e=>{pause();seek(total*e.target.value/10000)}
 $('overview').onclick=overview
-$('follow').onclick=()=>{forward=flat=false;follow=true;$('flat').textContent='2D';seek(d)}
-$('forward').onclick=()=>{forward=follow=true;flat=false;$('flat').textContent='2D';seek(d)}
+$('follow').onclick=()=>switchCamera('chase')
+$('forward').onclick=()=>switchCamera('ahead')
+$('topView').onclick=()=>switchCamera('top')
+$('panView').onclick=()=>{
+  if(!total)return
+  if(follow&&!flat)unlock()
+  else {flat=false;follow=true;$('flat').textContent='2D';seek(d)}
+}
+$('zoomIn').onclick=()=>camera?.zoom(.45)
+$('zoomOut').onclick=()=>camera?.zoom(-.45)
+$('resetView').onclick=()=>switchCamera('chase')
 $('flat').onclick=()=>{
+  if(!total)return
   flat=!flat
   $('flat').textContent=flat?'3D':'2D'
-  if(follow)seek(d)
+  if(follow){if(flat)map.setZoom(10);seek(d)}
   else overview()
 }
 $('play').onclick=()=>{
@@ -125,15 +182,19 @@ async function init(){
       {id:'photo',type:'raster',source:'photo'},
       ...[['outline','#071f30',8],['path','#55ffe2',4]].map(([id,color,width])=>({id,type:'line',source:'route',paint:{'line-color':color,'line-width':width}}))
     ]}})
-  map.addControl(new maplibregl.NavigationControl())
+  camera=controls(map,()=>{if(follow&&!flat&&total)positionCamera(locationAt(points,d))},()=>switchCamera('chase'))
   map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-left')
   map.on('error',()=>notice('Some map data unavailable. Check connection or reload.'))
-  map.on('dragstart',()=>{follow=false;pause();updateHUD(true)})
-  map.on('rotatestart',e=>{if(e.originalEvent){follow=false;pause();updateHUD(true)}})
+  map.on('dragstart',unlock)
+  map.on('rotatestart',e=>{if(e.originalEvent)unlock()})
   map.once('style.load',()=>{
     notice('');setupLayers();preview()
     if(innerWidth>=1101&&innerHeight>=650)toggleChart(true)
-    if(total){follow=true;seek(Math.min(total*.1,2.1))}
+    if(total){
+      follow=true;seek(Math.min(total*.1,2.1))
+      $('viewHint').hidden=false
+      setTimeout(()=>$('viewHint').hidden=true,6000)
+    }
   })
 }
 import {sample,warm} from './height.js'
@@ -153,10 +214,14 @@ function setupLayers(){
   }
   for(const [id,color] of [['ring','#ffe488'],['pattern','#ffae45']])map.addLayer({id,type:'line',source:id,paint:{'line-color':color,'line-width':3,'line-dasharray':id==='ring'?[2,2]:[5,1]}})
   map.on('click',e=>{
+    clearTimeout(airspaceTimer)
+    if(camera.ignoreClick)return
     const hits=map.queryRenderedFeatures(e.point,{layers:['B','C','D']})
     const lines=hits.map(({properties:v})=>v.NAME+' · '+(v.LOWER_CODE==='SFC'?'SFC':v.LOWER_VAL+' '+v.LOWER_CODE)+' – '+(v.UPPER_DESC==='TNI'?'<':'')+v.UPPER_VAL+' '+v.UPPER_CODE+(v.EXCLUSION=='1'?' exclusion':''))
     $('limits').textContent=[...new Set(lines)].join(' / ')||'No mapped layer here · verify current charts'
-    if(lines.length)new maplibregl.Popup().setLngLat(e.lngLat).setText($('limits').textContent).addTo(map)
+    if(lines.length)airspaceTimer=setTimeout(()=>{
+      if(!camera.ignoreClick)airspacePopup=new maplibregl.Popup({focusAfterOpen:false}).setLngLat(e.lngLat).setText(lines.join(' / ')).addTo(map)
+    },350)
   })
   let coverage
   function visibleAir(){
@@ -197,7 +262,7 @@ function setupField(next){
 for(const mode of ['departure','arrival','lap'])$(mode).onclick=()=>{
   const pair=runwayPairs[$('runway').selectedIndex]
   if(!pair)return
-  pause();follow=false
+  unlock()
   const path=circuit(...pair),r=pair[0]
   const pts=mode==='lap'?path:mode==='arrival'?path.slice(4):path.slice(0,3)
   map.getSource('pattern').setData(line(pts))
@@ -260,6 +325,10 @@ $('toggle').onclick=()=>{
 }
 $('miniToggle').onclick=()=>toggleChart($('chart').hidden)
 document.addEventListener('keydown',e=>{
+  if(!e.target.closest('input,textarea,select')&&!e.metaKey&&!e.altKey&&!e.ctrlKey){
+    if(e.key.toLowerCase()==='r'){switchCamera('chase');return}
+    if(['+','=','-'].includes(e.key)){camera?.zoom(e.key==='-'?-.45:.45);return}
+  }
   if(e.target.closest('input,textarea,select,button,summary')||e.metaKey||e.ctrlKey)return
   if(e.key==='m')$('miniToggle').click()
   if(e.key===' '){e.preventDefault();$('play').click()}
@@ -566,9 +635,7 @@ function updateSummits(){
   }
 }
 function terrainHUD(pos){
-  const chase=follow&&!flat&&!forward
-  $('chasePlane').toggleAttribute('hidden',!chase)
-  plane.getElement().hidden=chase
+  if(!follow||flat)displayView()
   const ground=sample(pos),alt=prof.altitude(d)
   $('planAlt').textContent=prof.valid?fmt(alt):'—'
   $('cruise').textContent='CRZ '+fmt(cfg.alt)
@@ -582,9 +649,6 @@ function terrainHUD(pos){
   const diff=nextRidge&&prof.valid?prof.altitude(nextRidge.at)-nextRidge.height:NaN
   $('nextGap').textContent=nextRidge?(nextRidge.at-d).toFixed(1)+' NM · '+(Number.isFinite(diff)?fmt(Math.abs(diff))+' ft '+(diff>=0?'above':'below'):'no profile'):'No sampled ground'
   $('ridge').classList.toggle('warn',diff<500)
-  $('follow').classList.toggle('on',follow&&!flat&&!forward)
-  $('forward').classList.toggle('on',follow&&forward&&!flat)
-  $('overview').classList.toggle('on',!follow&&!flat)
 }
 new ResizeObserver(()=>{if(map&&prof){map.resize();updateHUD(true)}}).observe($('map'))
 init().catch(e=>{notice('Preview unavailable. Use a modern WebGL 2 browser.');fail(e)})
