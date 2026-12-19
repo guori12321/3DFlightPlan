@@ -1,11 +1,23 @@
-import {sections} from './sections.mjs?v=air5'
+import {setupBrief} from './brief.mjs?v=brief1'
+import {fuelPlan} from './fuel.mjs?v=warn2'
+import {flank,evaluateProximity,groupAlerts,nextAlert} from './proximity.mjs?v=distance2'
+import {editor} from './edit-route.mjs?v=bay4'
+let routeEditor
+import {candidates,stationsFor,terrainCheck,rank} from './suggest.mjs?v=bay4'
+import {landmarks,glyphs} from './landmarks.mjs?v=near3'
+import {calls} from './radio.mjs?v=bay4'
+import {radioPanel} from './radio-panel.mjs?v=bay4'
+import {pattern,withArrival,quietOne} from './pattern.mjs?v=bay4'
+let drill=null,returnAt=0
+import {nearest,tone,tones,readout,sameLayer} from './nearest.mjs?v=distance2'
+import {sections} from './sections.mjs?v=near1'
 import {parse} from './route.mjs'
 import {controls, courseAt, wrap, frameQueue, motionQuality} from './camera.mjs?v=air6'
-import {drawVolumes,palette} from './volumes.mjs?v=air5'
-import {airPaths,chaseScale,stations,meters,perspective} from './airpath.mjs?v=air6'
+import {drawVolumes,palette} from './volumes.mjs?v=near1'
+import {airPaths,chaseScale,stations,meters,perspective} from './airpath.mjs?v=warn1'
 import {drawAircraft} from './aircraft.mjs'
 let camera,mode='chase',course=0,airspaceTimer,airspacePopup
-import {locationAt,profile,reminders,offset,glide,circuit,join} from './model.mjs?v=air6'
+import {locationAt,profile,reminders,offset,glide} from './model.mjs?v=bay4'
 let fields,airspace,runways,original,prof,events=[],labels=[],cfg,runwayPairs=[],miniPath=[]
 const collection=features=>({type:'FeatureCollection',features})
 const line=coordinates=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates}})
@@ -29,6 +41,30 @@ function pause(){
   playing=false
   $('play').textContent='▶ Fly'
 }
+const radio=radioPanel(at=>{pause();follow=true;seek(at)},pause)
+const hideBrief=setupBrief(load,()=>({points,bands:allBands,practice:drill?.code,runways,fields}),pause,()=>{
+  closePane()
+  if(!$('radio').hidden)showRadio(false)
+  if(innerWidth<=1100)toggleChart(false)
+})
+let restoreChart=false
+function showRadio(open){
+  const main=document.querySelector('main')
+  if(open){
+    if(!total)return
+    hideBrief();pause();closePane()
+    restoreChart=!$('chart').hidden
+    toggleChart(false)
+  }else radio.stop()
+  $('radio').hidden=!open
+  $('atc').setAttribute('aria-expanded',String(open))
+  main.classList.toggle('withChart',open||!$('chart').hidden)
+  if(open)radio.update(d)
+  else if(restoreChart)toggleChart(true)
+  map?.resize()
+}
+$('atc').onclick=()=>showRadio($('radio').hidden)
+$('radioClose').onclick=()=>showRadio(false)
 let queuedDistance=null
 const schedule=frameQueue(tick)
 const fullRatio=Math.min(devicePixelRatio,1.6)
@@ -36,6 +72,7 @@ const tuneMotion=motionQuality(fullRatio,ratio=>map.setPixelRatio(ratio))
 function scrub(distance){
   if(!total)return
   if(playing)pause()
+  radio.stop()
   clearTimeout(airspaceTimer)
   if(airspacePopup?.isOpen())airspacePopup.remove()
   follow=true
@@ -46,6 +83,7 @@ function seek(distance){
   queuedDistance=null
   if(!total)return
   d=Math.min(total,distance)
+  radio.update(d)
   const i=points.findLastIndex((v,j)=>v.at<=d&&j<points.length-1)
   const a=points[i],b=points[i+1],f=(d-a.at)/(b.at-a.at)
   const pos=a.p.map((x,k)=>x+(b.p[k]-x)*f)
@@ -65,7 +103,7 @@ function seek(distance){
 function positionCamera(pos){
   const {yaw,pitch,zoom}=camera.state
   const dw=points.find(p=>p.pattern)
-  const close=dw?Math.max(0,Math.min(1,(d-dw.at+2)/2))*Math.max(0,Math.min(1,(pitch-22)/45)):0
+  const close=drill?Math.min(1,Math.max(0,(pitch-20)/35)):dw?Math.max(0,Math.min(1,(d-dw.at+2)/2))*Math.max(0,Math.min(1,(pitch-22)/45)):0
   const altitude=prof.altitude(d)
   const valid=prof.valid&&Number.isFinite(altitude)
   if(valid)map.setCenterClampedToGround(false)
@@ -96,15 +134,16 @@ function drawAirPath(){
   const route=airborne?airPaths(project,samples,d,prof):null
   const showAir=view.zoom>=8&&airMode!=='Off'
   volumes.hidden=!showAir
-  const tagBoxes=showAir?drawVolumes(volumes,view,project,localAir,activeClasses,p=>{
+  const tagBoxes=showAir?drawVolumes(volumes,view,project,shownAir,activeClasses,p=>{
     const z=map.queryTerrainElevation(p)
     return Number.isFinite(z)?z/.3048:null
-  },flat?'Ground':airMode,route?.avoid??[]):[]
+  },flat?'Ground':airMode,route?.avoid??[],$("nearestOnly").checked?accent:null):[]
   placeLabels(view,route,tagBoxes)
   $('belowPlan').hidden=!(airborne&&prof.altitude(d)<sample(center))
   if(!airborne)return
-  const {normal,below,unknown}=route
-  $('airOutline').setAttribute('d',normal+below+unknown)
+  const {normal,below,unknown,warn}=route
+  $('airOutline').setAttribute('d',normal+below+unknown+warn)
+  $('airWarn').setAttribute('d',warn)
   $('airPlan').setAttribute('d',normal)
   $('airUnknown').setAttribute('d',unknown)
   $('airConflict').setAttribute('d',below)
@@ -204,7 +243,7 @@ function overview(){
   if(!total)return
   unlock()
   map.getSource('pattern').setData(collection([]))
-  $('patternInfo').textContent=''
+
   const bounds=new maplibregl.LngLatBounds()
   for(const v of points)bounds.extend(v.p)
   const mobile=innerWidth<1101||innerHeight<650
@@ -212,21 +251,43 @@ function overview(){
   const pad=Math.min(map.getContainer().clientHeight*.18,86)
   map.fitBounds(bounds,{padding:{left:side,right:mobile?35:80,top:mobile?65:75,bottom:pad},maxZoom:13,duration:0,pitch:flat?0:30})
 }
-function preview(){
+function noisePlan(next){
+  if(!$('quietRoute').checked||!['RHV','KRHV'].includes(next[0].id))return next
+  return quietOne(next,pairs('KRHV').find(([r])=>r[0]==='31R'))
+}
+function noiseChoice(){
+  const first=$('route').value.trim().toUpperCase().split(/\s+/)[0]
+  $('noiseChoice').hidden=!['KRHV','RHV'].includes(first)
+  if($('noiseChoice').hidden)$('quietRoute').checked=false
+}
+$('quietRoute').onchange=()=>{clearComparison();preview()}
+function preview(practice=null){
   if(!db||!map.getSource('route'))return
+  clearComparison()
   try{
-    const next=parse($('route').value,db)
-    original=next.map(v=>v.id).join(' ')
-    $('trip').textContent=next[0].id+' → '+next.at(-1).id
+    const next=practice===true?[...drill.points]:parse($('route').value,db)
+    if(practice!==true){
+      drill=null
+      original=next.map(v=>v.id).join(' ')
+      $('trip').textContent=next[0].id+' → '+next.at(-1).id
+      noiseChoice()
+      setupField(next)
+    }
+    hideBrief()
+    if(practice!=='edit')routeEditor?.reset()
+    $('editRoute').hidden=!!drill
+    $('backRoute').hidden=!drill
+    document.body.classList.toggle('practice',!!drill)
     resetWX()
     pause()
     clearTimeout(airspaceTimer)
     airspacePopup?.remove()
     lastMode=null
     follow=true
-    $('joinRow').hidden=!['KRHV','RHV'].includes(next.at(-1).id)
-    const choice=$('join').value
-    points=!$('joinRow').hidden&&choice?join(next,circuit(...pairs('KRHV').find(([r])=>r[0]===choice)),choice):next
+    const pair=pairs(next.at(-1).id).find(([r])=>r[0]===$('join').value)
+    const outbound=drill?next:noisePlan(next)
+    points=drill?next:pair?withArrival(outbound,pair,pair[0][3]==='Y'?'R':'L'):outbound
+    d=0
     total=points.at(-1).at
     $('error').textContent=''
     for(const m of pins)m.remove()
@@ -245,12 +306,11 @@ function preview(){
     })
     plane?.remove()
     plane=marker('plane','✈',points[0].p,{rotationAlignment:'map'})
-    setupField(next)
     refresh()
     if(!document.querySelector('section').hidden)$('toggle').click()
     map.getSource('pattern').setData(collection([]))
-    $('patternInfo').textContent=''
-    if(chart)refreshChart(true)
+
+    if(chart)refreshChart(practice!=='edit')
     seek(0)
   }catch(e){fail(Error(e.message+(total?' Previous preview unchanged.':'')))}
 }
@@ -258,7 +318,10 @@ function tick(now){
   if(follow&&!flat)tuneMotion(now)
   camera.advance(now)
   if(playing){
-    seek(d+Math.max(0,Math.min(100,now-last))*cfg.gs*Number($('speed').value)/3600000)
+    const next=d+Math.max(0,Math.min(100,now-last))*cfg.gs*(drill?10:Number($('speed').value))/3600000
+    const call=radio.stopAt(d,next)
+    if(call!=null)pause()
+    seek(call??next)
     last=now
     if(d>=total){pause();updateHUD(true)}
     else schedule()
@@ -290,8 +353,10 @@ $('flat').onclick=()=>{
 $('play').onclick=()=>{
   if(!total)return
   if(playing)return pause()
+  if(routeEditor?.active)routeEditor.close()
   clearTimeout(airspaceTimer)
   airspacePopup?.remove()
+  radio.stop()
   follow=playing=true
   if(d>=total)d=0
   $('play').textContent='Ⅱ Pause'
@@ -302,7 +367,7 @@ async function init(){
   ;[db,fields,airspace,runways]=await Promise.all(['fixes','airports','airspace','runways'].map(load))
   map=new maplibregl.Map({container:'map',center:[-122,37.8],zoom:8,maxZoom:16,maxPitch:80,pixelRatio:fullRatio,maxTileCacheSize:96,attributionControl:false,
     bounds:[[-122.7,37.25],[-121.7,38.35]],maxBounds:[[-132,17],[-59,56]],
-    style:{version:8,sources:{
+    style:{version:8,glyphs,sources:{
       photo:{type:'raster',tiles:['https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}'],tileSize:256,maxzoom:16,attribution:'USDA / USGS The National Map'},
       dem:{type:'raster-dem',tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],tileSize:256,encoding:'terrarium',maxzoom:13,attribution:'<a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain / AWS</a> · USGS / NOAA'},
       route:{type:'geojson',data:{type:'FeatureCollection',features:[]}}
@@ -315,7 +380,7 @@ async function init(){
     ]}})
   camera=controls(map,schedule,()=>switchCamera('chase'))
   map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-left')
-  map.on('error',()=>notice('Some map data unavailable. Check connection or reload.'))
+  map.on('error',e=>e.sourceId==='landmarks'?$('landmarkNote').hidden=false:notice('Some map data unavailable. Check connection or reload.'))
   map.on('render',drawAirPath)
   map.on('dragstart',unlock)
   map.on('rotatestart',e=>{if(e.originalEvent)unlock()})
@@ -323,14 +388,14 @@ async function init(){
     notice('');setupLayers();preview()
     if(innerWidth>=1101&&innerHeight>=650)toggleChart(true)
     if(total){
-      follow=true;seek(Math.min(total*.25,15.3))
+      follow=true;seek(Math.min(total*.25,18.5))
       $('viewHint').hidden=false
       setTimeout(()=>$('viewHint').hidden=true,6000)
     }
   })
 }
 import {sample,warm} from './height.js?v=air6'
-import {envelope} from './model.mjs?v=air6'
+import {envelope} from './model.mjs?v=bay4'
 const airModes=['3D + ground','Ground','3D','Off']
 let fitAir=false
 $('fitAir').onclick=()=>{
@@ -340,8 +405,44 @@ $('fitAir').onclick=()=>{
   if(total)plot($('plot'),samples,points,prof,d,total,high,profileRevision,bands,fitAir)
 }
 let airMode=airModes[0],localAir=[],activeClasses=new Set(),allBands=[],bands=[]
+let accent=tones.far,shownAir=[],selected=null,displayFeatures=null
+function updateNearest(pos,force=false){
+  if(!total||!prof)return
+  const only=$('nearestOnly').checked
+  const visible=airMode!=='Off'&&activeClasses.size
+  const hit=visible&&prof.valid?nearest(airspace,pos,prof.altitude(d),activeClasses):null
+  const box=$('nearestBox')
+  box.hidden=!visible
+  box.title=(only?'Show all enabled layers':'Focus nearest layer')+' · estimated B/C/D only, exclusions not subtracted'
+  $('airName').textContent=hit?hit.id+' · '+hit.code+' · EST':'B/C/D · EST'
+  $('airDelta').textContent=hit?readout(hit):prof.valid?'No match':'No altitude'
+  const color=tone(hit,prof.altitude(d)),changed=color!==accent
+  if(changed){
+    accent=color
+    if(only)for(const id of activeClasses){
+      map.setPaintProperty(id,'fill-color',accent)
+      map.setPaintProperty(id+'edge','line-color',accent)
+    }
+  }
+  box.style.color=accent
+  if(!force&&displayFeatures===localAir&&selected?.rings===hit?.rings){
+    if(changed&&only)selectBands()
+    return
+  }
+  selected=hit
+  displayFeatures=localAir
+  shownAir=!only?localAir:hit?[{...hit.feature,geometry:{type:'Polygon',coordinates:hit.rings}}]:[]
+  map.getSource('air').setData(collection(shownAir))
+  selectBands()
+}
+$('nearestBox').onclick=()=>{
+  $('nearestOnly').checked=!$('nearestOnly').checked
+  showAirspace()
+}
+$('nearestOnly').onchange=showAirspace
 function selectBands(){
   bands=airMode==='Off'?[]:allBands.filter(b=>activeClasses.has(b.id))
+  if($('nearestOnly').checked)bands=bands.map(b=>sameLayer(b,selected)?{...b,highlight:accent}:b)
   $('bandInfo').hidden=true
   $('fitAir').hidden=!bands.length
 }
@@ -349,12 +450,17 @@ function showAirspace(){
   const footprint=(flat&&airMode!=='Off')||airMode==='Ground'||airMode===airModes[0]
   activeClasses=new Set(Object.keys(palette).filter(id=>$(id).checked))
   $('limits').textContent=footprint?'Tap ground outlines for limits · ft MSL':'Footprints hidden · choose Ground for limits'
-  selectBands()
+  if(total&&prof)updateNearest(locationAt(points,d),true)
+  else selectBands()
   if(total&&prof)plot($('plot'),samples,points,prof,d,total,high,profileRevision,bands,fitAir)
   $('airMode').textContent='Air · '+(flat&&footprint?'Ground':airMode)
   for(const id of Object.keys(palette)){
     const on=activeClasses.has(id)&&footprint
     for(const layer of [id,id+'halo',id+'edge'])map.setLayoutProperty(layer,'visibility',on?'visible':'none')
+    const only=$('nearestOnly').checked
+    map.setPaintProperty(id,'fill-color',only?accent:palette[id])
+    map.setPaintProperty(id+'edge','line-color',only?accent:palette[id])
+    map.setPaintProperty(id+'edge','line-width',only?3.5:id==='B'?2.8:2)
     map.setPaintProperty(id,'fill-opacity',['case',['==',['get','EXCLUSION'],'1'],0,(airMode==='Ground'||flat) ? .21 : .105])
   }
   airspacePopup?.remove()
@@ -362,8 +468,9 @@ function showAirspace(){
   map.triggerRepaint()
 }
 function setupLayers(){
+  landmarks(map,$("landmarks"))
   const colors=palette
-  for(const id of ['air','ring','pattern'])map.addSource(id,{type:'geojson',data:collection([]),tolerance:.05})
+  for(const id of ['air','ring','pattern','proximity','glideArea'])map.addSource(id,{type:'geojson',data:collection([]),tolerance:.05})
   for(const [id,color] of Object.entries(colors)){
     const filter=['==',['get','CLASS'],id]
     const regular=['all',filter,['!=',['get','EXCLUSION'],'1']]
@@ -380,12 +487,14 @@ function setupLayers(){
       if(chart)refreshChart()
     }
   }
+  map.addLayer({id:'glideArea',type:'fill',source:'glideArea',paint:{'fill-color':'#b6f790','fill-opacity':.095}},'groundHalo')
+  map.addLayer({id:'proximity',type:'line',source:'proximity',paint:{'line-width':4,'line-color':['case',['==',['get','level'],2],'#ff4f58','#ffb044']}})
   $('airMode').onclick=()=>{
     airMode=flat?(airMode==='Off'?airModes[0]:'Off'):airModes[(airModes.indexOf(airMode)+1)%airModes.length]
     showAirspace()
   }
   showAirspace()
-  for(const [id,color] of [['ring','#ffe488'],['pattern','#ffae45']])map.addLayer({id,type:'line',source:id,paint:{'line-color':color,'line-width':3,'line-dasharray':id==='ring'?[2,2]:[5,1]}})
+  for(const [id,color] of [['ring','#c3ff8d'],['pattern','#ec4885']])map.addLayer({id,type:'line',source:id,paint:{'line-color':color,'line-width':3,'line-dasharray':id==='ring'?[2,2]:[5,1]}})
   map.on('click',e=>{
     clearTimeout(airspaceTimer)
     if(camera.ignoreClick||e.originalEvent.target.closest('.summit,.maplibregl-popup'))return
@@ -422,7 +531,7 @@ function setupLayers(){
     if(coverage&&w>=coverage[0]&&s>=coverage[1]&&e<=coverage[2]&&n<=coverage[3])return
     coverage=[w-.45,s-.45,e+.45,n+.45]
     localAir=airspace.filter(({properties:{bounds:[x,y,X,Y]}})=>X>=coverage[0]&&x<=coverage[2]&&Y>=coverage[1]&&y<=coverage[3])
-    map.getSource('air').setData(collection(localAir))
+    if(total&&prof&&!$('nearestOnly').checked)updateNearest(locationAt(points,d))
   }
   visibleAir()
   map.on('moveend',visibleAir)
@@ -431,37 +540,68 @@ function setupLayers(){
 }
 function pairs(id){
   const code=runways[id]?id:'K'+id
-  return Object.values(runways[code]||{}).filter(p=>p.length===2).flatMap(([a,b])=>[[a,b],[b,a]]).filter(([a])=>['Y','N'].includes(a[3]))
+  return Object.values(runways[code]||{}).filter(p=>p.length===2).flatMap(([a,b])=>[[a,b],[b,a]]).filter(([a,b])=>[a[1],a[2],b[1],b[2]].every(Number.isFinite))
 }
 function setupField(next){
   const ids=[...new Set(next.map(p=>p.id).filter(id=>pairs(id).length))]
+  const dest=next.at(-1).id
+  const options=pairs(dest).filter(([a])=>['Y','N'].includes(a[3]))
+  const join=$('join'),saved=join.dataset.dest===dest?join.value:['KRHV','RHV'].includes(dest)?'31R':''
+  join.dataset.dest=dest
+  join.replaceChildren(new Option('Original route',''),...options.map(([a])=>new Option(a[0]+(a[3]==='Y'?' right':' left')+' downwind',a[0])))
+  join.value=options.some(([a])=>a[0]===saved)?saved:''
+  $('joinRow').hidden=!options.length
   $('field').replaceChildren(...ids.map(id=>new Option(id,id)))
   $('field').selectedIndex=ids.length-1
   $('field').onchange=()=>{
     runwayPairs=pairs($('field').value)
-    $('runway').replaceChildren(...runwayPairs.map(([r],i)=>new Option(r[0]+(r[3]==='Y'?' Right':' Left'),i)))
-    if(['KRHV','RHV'].includes($('field').value))$('runway').selectedIndex=Math.max(0,runwayPairs.findIndex(([r])=>r[0]===$('join').value))
-    for(const mode of ['departure','arrival','lap'])$(mode).disabled=!runwayPairs.length
-    $('patternInfo').textContent=runwayPairs.length?'Select a diagram.':'No paired runway data on this route.'
+    $('runway').replaceChildren(...runwayPairs.map(([r],i)=>new Option(r[0]+({Y:' Right',N:' Left'}[r[3]]||' ?'),i)))
+    const index=runwayPairs.findIndex(([r])=>r[0]===($('field').value===dest&&join.value||'31R'))
+    if(index>=0)$('runway').selectedIndex=index
+    $('runway').onchange()
+  }
+  $('runway').onchange=()=>{
+    const r=runwayPairs[$('runway').selectedIndex]?.[0]
+    $('side').value=({Y:'R',N:'L'}[r?.[3]]||'')
+    $('quiet').hidden=!(['KRHV','RHV'].includes($('field').value)&&r?.[0]==='31R')
+    $('side').onchange()
+  }
+  $('side').onchange=()=>{
+    const r=runwayPairs[$('runway').selectedIndex]?.[0],side=$('side').value
+    for(const mode of ['departure','arrival','lap'])$(mode).disabled=!r||!side
+    $('patternInfo').textContent=!r?'No paired runway data here.':!side?'Side unavailable · choose a demo side':
+      (({Y:'R',N:'L'}[r[3]]===side)?'Snapshot':'Manual demo')+' · '+r[0]+(side==='R'?' right':' left')+' traffic'
   }
   $('field').onchange()
-  $('runway').onchange=()=>{
-    if(!$('joinRow').hidden&&['KRHV','RHV'].includes($('field').value)){
-      $('join').value=runwayPairs[$('runway').selectedIndex][0][0]
-      preview()
-    }
-  }
+}
+$('patterns').onclick=()=>{
+  if(!total)return
+  pause()
+  if(document.querySelector('section').hidden)$('toggle').click()
+  $('patternPanel').open=true
+  $('patternPanel').scrollIntoView({block:'nearest'})
 }
 for(const mode of ['departure','arrival','lap'])$(mode).onclick=()=>{
   const pair=runwayPairs[$('runway').selectedIndex]
-  if(!pair)return
-  unlock()
-  const path=circuit(...pair),r=pair[0]
-  const pts=mode==='lap'?path:mode==='arrival'?path.slice(4):path.slice(0,3)
-  map.getSource('pattern').setData(line(pts))
-  map.fitBounds(path.reduce((b,p)=>b.extend(p),new maplibregl.LngLatBounds()),{padding:Math.min(160,innerHeight*.18,innerWidth*.15),maxZoom:13})
-  closePane()
-  $('patternInfo').textContent=$('field').value+' '+r[0]+(r[3]==='Y'?' right':' left')+' · '+(mode==='arrival'?'downwind → base → final':mode==='lap'?'full circuit':'runway extension only')
+  const code=$('field').value,field=fields[code]??fields['K'+code]
+  if(!pair||!$('side').value||!$('patternHeight').reportValidity())return
+  if(!Number.isFinite(field)||!Number($('patternHeight').value)){
+    $('patternInfo').textContent='Need field elevation and a demo height.';return
+  }
+  if(!drill)returnAt=d
+  drill={...pattern(pair,$('side').value,mode,field,Number($('patternHeight').value)),code}
+  $('trip').textContent=code+' '+drill.r+' · '+drill.name+' traffic'
+  preview(true)
+  switchCamera('top')
+  if(chart)refreshChart(true)
+}
+$('backRoute').onclick=()=>{
+  const draft=$('route').value
+  $('route').value=original
+  preview()
+  $('route').value=draft
+  switchCamera('chase')
+  seek(Math.min(total,returnAt))
 }
 function refresh(){
   if(!total)return
@@ -470,8 +610,10 @@ function refresh(){
     if(!el.value||!el.checkValidity())el.value=el.defaultValue
     cfg[el.id]=Number(el.value)
   }
-  prof=profile(points,fields,cfg)
+  if(drill)cfg.gs=80
+  prof=drill?.profile||profile(points,fields,cfg)
   $('profile').textContent=!prof.valid?'Profile does not fit · adjust altitude, GS or rate.':(prof.goal==null?'No arrival elevation':('Target '+prof.goal+' ft MSL · TOD '+(total-prof.tod).toFixed(1)+' NM to end'))+' · terrain unchecked'
+  radio.reset(calls(points,prof,reminders(points,airspace,prof,cfg.lead),db,drill),d)
   scan()
   if(follow&&!flat)schedule()
 }
@@ -494,13 +636,13 @@ function showEvents(){
   }
   if(!$('list').children.length)$('list').textContent='No displayed cues ≠ clear airspace.'
 }
-$('settings').onchange=()=>{refresh();updateHUD(true)}
-$('join').onchange=preview
+$('settings').onchange=()=>{clearComparison();refresh();updateHUD(true)}
+$('join').onchange=()=>preview()
 $('compact').onclick=()=>{
   const compact=document.body.classList.toggle('focus')
   $('compact').textContent=compact?'Expand':'Focus'
   $('compact').setAttribute('aria-pressed',String(compact))
-  if(compact){document.querySelector('section').hidden||$('toggle').click();$('mini').hidden=true}
+  if(compact){hideBrief();document.querySelector('section').hidden||$('toggle').click();$('mini').hidden=true}
 }
 $('copy').onclick=async()=>{
   if(!original)return
@@ -511,12 +653,15 @@ function closePane(){
   if(!document.querySelector('section').hidden)$('toggle').click()
 }
 $('toggle').onclick=()=>{
+  hideBrief()
   const pane=document.querySelector('section')
   pane.hidden=!pane.hidden
+  if(!pane.hidden&&!$('radio').hidden){restoreChart=false;showRadio(false)}
   if(!pane.hidden&&innerWidth<=1100)toggleChart(false)
-  $('toggle').textContent=pane.hidden?'Flight plan':'Close plan'
+  if(!pane.hidden)pane.scrollTop=0
   $('toggle').setAttribute('aria-expanded',String(!pane.hidden))
 }
+$('hidePlan').onclick=()=>{closePane();$('toggle').focus()}
 $('miniToggle').onclick=()=>toggleChart($('chart').hidden)
 document.addEventListener('keydown',e=>{
   if(!e.target.closest('input,textarea,select')&&!e.metaKey&&!e.altKey&&!e.ctrlKey){
@@ -528,13 +673,65 @@ document.addEventListener('keydown',e=>{
   if(e.key===' '){e.preventDefault();$('play').click()}
   if(e.key==='ArrowRight'||e.key==='ArrowLeft'){pause();seek(Math.max(0,d+(e.key==='ArrowRight'?1:-1)))}
 })
-let lastHUD=0,prevRing=0
+let lastHUD=0,prevRing=0,glideLayer
+function paintRing(arcs,path){
+  const closed=path&&!path.includes(null)
+  map.getSource('glideArea').setData(closed?{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[path]}}:collection([]))
+  if(!chart)return
+  if(!glideLayer)glideLayer=L.layerGroup().addTo(chart)
+  glideLayer.clearLayers()
+  const style={color:'#2d713c',weight:2.5,dashArray:'6 4',fillColor:'#a6eb71',fillOpacity:.15,interactive:false}
+  if(closed)L.polygon(path.map(latlon),style).addTo(glideLayer)
+  else for(const arc of arcs)L.polyline(arc.geometry.coordinates.map(latlon),style).addTo(glideLayer)
+}
+let aircraftName='C172S example'
+const aircraftFields=['ratio','glideSpeed','climbRate','gs','fpm','climbBurn','cruiseBurn','descentBurn','taxi']
+for(const id of aircraftFields){
+  const el=$(id),input=el.cloneNode(false),label=document.createElement('label')
+  input.id='custom-'+id;input.value='';input.required=true
+  label.textContent=el.parentNode.firstChild.textContent;label.append(input);$('airInputs').append(label)
+  el.addEventListener('input',()=>{aircraftName='Edited example';$('airLabel').textContent=aircraftName})
+}
+for(const key of ['use172','useCustom'])$(key).onclick=()=>{
+  const custom=key==='useCustom'
+  if(custom&&aircraftFields.some(id=>!$('custom-'+id).reportValidity()))return
+  for(const id of aircraftFields)$(id).value=custom?$('custom-'+id).value:$(id).defaultValue
+  aircraftName=custom?($('airNameInput').value.trim()||'Custom')+' · demo':'C172S example'
+  $('airLabel').textContent=aircraftName
+  $('usable').value=''
+  $('airNote').textContent='Applied. Set starting usable fuel in Fuel. Verify reserve and POH.'
+  fuel=fuelInputs();clearComparison();refresh();updateHUD(true)
+}
+$('range').onclick=()=>{
+  if(document.querySelector('section').hidden)$('toggle').click()
+  $('aircraft').open=true
+  $('flightPanel').scrollTop=0
+}
+const fuelInputs=()=>Object.fromEntries([...document.querySelectorAll('#fuelPanel input')].map(e=>[e.id,e.value&&e.checkValidity()?Number(e.value):NaN]))
+let fuel=fuelInputs()
+$('fuelPanel').oninput=()=>{fuel=fuelInputs();clearComparison();updateHUD(true)}
+function showFuel(){
+  const f=fuelPlan(prof,total,cfg.gs,fuel,d)
+  const box=$('fuelDetails')
+  $('burnTotal').textContent=f?f.burn.toFixed(1)+' gal trip':'check inputs / profile'
+  box.classList.toggle('short',f?.margin<0)
+  if(!f){box.textContent='Estimate unavailable.';return}
+  const gal=n=>n.toFixed(1)
+  box.textContent=Math.round(f.minutes)+' min airborne · '+gal(f.used)+' gal used at cursor\nTaxi '+gal(fuel.taxi)+' · climb '+gal(f.climb)+' · cruise '+gal(f.cruise)+' · descent '+gal(f.descent)+'\nTrip + reserve: '+gal(f.required)+' gal ('+gal(f.reserve)+' reserve)\n'+
+    (f.margin==null?'Enter usable fuel to estimate remaining.':(f.landing<0?'Trip short by '+gal(-f.landing):'Landing '+gal(f.landing))+' gal · '+(f.margin<0?'reserve short by ':'above reserve ')+gal(Math.abs(f.margin))+' gal')
+}
 function updateHUD(force=false){
   if(!total||!prof)return
   const now=performance.now()
   if(!force&&playing&&now-lastHUD<120)return
   lastHUD=now
   const pos=locationAt(points,d),alt=prof.altitude(d),ground=sample(pos)
+  updateNearest(pos)
+  showFuel()
+  const alert=nextAlert(samples,d)
+  $('alert').textContent=alert?(alert.at-d>.1?(alert.at-d).toFixed(1)+' NM · ':'Now · ')+alert.label+' ↗':baseAlert
+  $('alert').classList.toggle('critical',alert?.level===2)
+  $('alert').classList.toggle('caution',alert?.level===1)
   const msl=prof.valid?Math.round(alt):'—'
   const leg=points.find(v=>v.at>d)||points.at(-1)
   $('stats').textContent=msl+' ft MSL · '+cfg.gs+' kt · '+Math.round(d/cfg.gs*60)+' min · '+(leg.at-d).toFixed(1)+' NM to '+leg.id
@@ -557,9 +754,9 @@ function updateHUD(force=false){
       else{if(arc.length>1)arcs.push(line(arc));arc=[]}
     }
     if(arc.length>1)arcs.push(line(arc))
-    if(path||src.hasRing)src.setData(collection(arcs))
+    if(path||src.hasRing){src.setData(collection(arcs));paintRing(arcs,path)}
     src.hasRing=!!path
-    $('range').textContent=!$('glide').checked?'':!prof.valid?'Glide & TOD off · invalid profile':!Number.isFinite(h)?'Glide off · DEM unavailable':Math.round(agl)+' ft AGL · '+(path?(path.includes(null)?'DEM gaps · ':'')+'estimate only · no turns, drift or obstacles':'below reserve · no envelope')
+    $('range').textContent=aircraftName+' · '+(!$('glide').checked?'Glide off':!prof.valid?'Glide off · invalid profile':!Number.isFinite(h)?'Glide · DEM unavailable':'Glide '+cfg.ratio+':1 · '+cfg.glideSpeed+' KIAS · '+(path?(path.includes(null)?'partial · DEM gaps':'estimate · no obstacles'):'below reserve'))
   }
   drawPlots(pos)
   if(chart&&!$('chart').hidden&&dot){
@@ -618,12 +815,14 @@ const vfr='https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/
 const latlon=p=>[p[1],p[0]]
 let trace=[],chart,dot,overlay,lockChart=false,chartPath
 function toggleChart(open){
+  if(open&&innerWidth<=1100)hideBrief()
+  if(open&&!$('radio').hidden){restoreChart=false;showRadio(false)}
   $('chart').hidden=!open
   $('miniToggle').setAttribute('aria-expanded',String(open))
   document.querySelector('main').classList.toggle('withChart',open)
   if(map)map.resize()
-  if(!open)return
-  closePane()
+  if(!open){routeEditor?.close();return}
+  if(innerWidth<=1100)closePane()
   if(!window.L){
     toggleChart(false);$('mini').hidden=false;updateHUD(true)
     notice('Sectional library unavailable · route sketch only');return
@@ -641,8 +840,18 @@ function toggleChart(open){
       if(date)edition='FAA update '+date
       stamp()
     }).catch(()=>{})
-    chart.on('dragstart',()=>lockChart=false)
+    routeEditor=editor(chart,()=>({points,trace,original}), (text,index)=>{
+      parse(text,db)
+      $('route').value=text
+      preview('edit')
+      follow=true
+      seek(points[Math.min(points.length-1,index+points.filter(p=>p.noise).length)].at)
+    },path=>map.getSource('pattern').setData(path?line(path):collection([])),()=>{
+      pause();setFollow(false);closePane()
+    })
+    chart.on('dragstart',()=>setFollow(false))
     chart.on('click',e=>{
+      if(routeEditor.active)return
       let best=Infinity,at=0
       for(let i=1;i<trace.length;i++){
         const a=chart.latLngToLayerPoint(latlon(trace[i-1].p)),b=chart.latLngToLayerPoint(latlon(trace[i].p))
@@ -656,16 +865,17 @@ function toggleChart(open){
     })
     new ResizeObserver(()=>chart.invalidateSize()).observe($('sectional'))
   }
-  chart.invalidateSize();refreshChart(true)
+  chart.invalidateSize();refreshChart(true);updateHUD(true)
 }
 function refreshChart(fit=false){
   if(!points.length)return
   overlay.clearLayers()
   chartPath=L.polyline(trace.map(v=>latlon(v.p)),{color:'#022c48',weight:7,interactive:false}).addTo(overlay)
   L.polyline(chartPath.getLatLngs(),{color:'#00ebea',weight:3,interactive:false}).addTo(overlay)
+  for(const {level,path} of danger.lines)L.polyline(path.map(latlon),{color:level===2?'#ff4f58':'#ffad33',weight:4,interactive:false}).addTo(overlay)
   for(const v of points){
     const node=document.createElement('span');node.textContent=v.id
-    L.circleMarker(latlon(v.p),{radius:4,color:'#092a3e',fillColor:'#fff',fillOpacity:1}).bindTooltip(node,{permanent:points.length<12&&!v.pattern,direction:'right',className:'chartFix'}).addTo(overlay)
+    L.circleMarker(latlon(v.p),{radius:4,color:'#092a3e',fillColor:'#fff',fillOpacity:1}).bindTooltip(node,{permanent:drill?['Crosswind','Base','Final'].includes(v.id):points.length<12&&!v.pattern,direction:'right',className:'chartFix'}).addTo(overlay)
   }
   for(const e of events)if($('cues').checked&&(!$(e.kind)||$(e.kind).checked)){
     const node=document.createElement('span');node.textContent=e.label
@@ -674,23 +884,46 @@ function refreshChart(fit=false){
   dot=L.circleMarker(latlon(locationAt(points,Math.min(d,total))),{radius:8,color:'#10253b',fillColor:'#ffcc37',fillOpacity:1}).addTo(overlay)
   if(fit)$('fitChart').click()
 }
-$('fitChart').onclick=()=>{lockChart=false;chart.fitBounds(chartPath.getBounds(),{padding:[25,30],maxZoom:12,animate:false})}
-$('lock').onclick=()=>{lockChart=true;chart.setView(dot.getLatLng(),11)}
-$('closeChart').onclick=()=>toggleChart(false)
-import {nearCases,terrainWarnings,bravo,parseIce,iceWarnings} from './risk.mjs?v=air6'
+function setFollow(on){
+  lockChart=on
+  $('lock').setAttribute('aria-pressed',String(on))
+}
+$('fitChart').onclick=()=>{setFollow(false);chart.fitBounds(chartPath.getBounds(),{padding:[25,30],maxZoom:12,animate:false})}
+$('lock').onclick=()=>{setFollow(!lockChart);if(lockChart)chart.setView(dot.getLatLng(),11)}
+$('closeChart').onclick=()=>{toggleChart(false);$('miniToggle').focus()}
+import {nearCases,terrainWarnings,bravo,parseIce,iceWarnings} from './risk.mjs?v=bay4'
+let danger={events:[],lines:[]},baseAlert="",flankMissing=false
 let epoch=0,profileRevision=0, samples=[],ice=[],checked=false,risks=[]
 async function scan(){
   const token=++epoch
   const track=stations(points,Math.max(.1,total/20000))
-  samples=track;checked=false
+  const xs=track.map(s=>s.p[0]),ys=track.map(s=>s.p[1])
+  const w=Math.min(...xs)-.1,e=Math.max(...xs)+.1,south=Math.min(...ys)-.1,north=Math.max(...ys)+.1
+  const nearbyAir=airspace.filter(({properties:{bounds:[x,y,X,Y]}})=>X>=w&&x<=e&&Y>=south&&y<=north)
+  samples=track;checked=false;flankMissing=false
   publishRisks()
-  // Limit automatic DEM fetches to regional flights.
-  if(total>500)return
+  // No remote DEM beyond 500 NM. Airspace is checked independently.
+  if(!prof.valid||total>500){
+    if(prof.valid)for(const s of track){
+      s.alerts=evaluateProximity(s,prof.altitude(s.at),total,nearbyAir)
+      s.level=s.alerts[0]?.level
+    }
+    if(total>500){profileRevision++;publishRisks();return}
+  }
   for(let i=0;i<track.length;i+=48){
     if(token!==epoch)return
     const group=track.slice(i,i+48)
-    await Promise.all(group.map(s=>warm(s.p,0)))
-    for(const s of group)s.height=sample(s.p)
+    const sides=group.map((s,j)=>flank(track,i+j))
+    await Promise.all([...group.map(s=>s.p),...sides.flat()].map(p=>warm(p,0)))
+    if(token!==epoch)return
+    for(const [j,s] of group.entries()){
+      s.height=sample(s.p)
+      const heights=sides[j].map(sample).filter(Number.isFinite)
+      if(heights.length<4)flankMissing=true
+      s.nearby=heights.length?Math.max(...heights):NaN
+      s.alerts=evaluateProximity(s,prof.valid?prof.altitude(s.at):NaN,total,nearbyAir)
+      s.level=s.alerts[0]?.level
+    }
     profileRevision++
   }
   if(token!==epoch)return
@@ -699,20 +932,23 @@ async function scan(){
 function publishRisks(){
   updateSummits()
   const {out,missing}=terrainWarnings(samples,prof,total)
-  const incomplete=missing||!checked||!prof.valid
+  const incomplete=missing||flankMissing||!checked||!prof.valid
   const checks=reminders(points,airspace,prof,cfg.lead).filter(e=>e.kind!=='TOD'||(!incomplete&&!out.length))
-  risks=[...out,...bravo(points,airspace,prof,cfg.lead),...nearCases(samples),...iceWarnings(points,ice,prof)]
+  danger=groupAlerts(samples)
+  map.getSource('proximity').setData(collection(danger.lines.map(({path,level})=>({...line(path),properties:{level}}))))
+  risks=[...danger.events,...bravo(points,airspace,prof,cfg.lead),...nearCases(samples),...iceWarnings(points,ice,prof)]
   if($('freeze').value&&$('freeze').checkValidity()&&prof.valid){
     const start=samples.find(s=>prof.altitude(s.at)>=Number($('freeze').value))
     if(start)risks.push({kind:'WX',at:start.at,label:'Freezing level?',detail:'At/above user-entered level. Check moisture, temperature, PIREPs and icing forecasts.'})
   }
   const b=checks.filter(e=>e.kind==='B')
-  const warning=!prof.valid?'Profile invalid · TOD & glide off':out.length?out.length+' low/negative terrain margins':total>500?'DEM off >500 NM':incomplete?'Terrain incomplete':'Centerline only · no obstacles'
+  const warning=!prof.valid?'Profile invalid · TOD & glide off':out.length?out.length+' low/negative terrain margins':total>500?'DEM off >500 NM':incomplete?'Terrain incomplete':danger.events.length?danger.events.length+' proximity flags':'Sampled only · no obstacles'
   const items=[...risks,...b].sort((a,b)=>a.at-b.at)
-  $('alert').textContent=warning+(b.length?' · B review':'')+(ice.length?' · ICE snapshot':' · icing unchecked')+' ↗'
-  $('alert').classList.toggle('danger',!!out.length||!prof.valid||!!b.length||risks.some(e=>e.kind==='ICE'))
+  baseAlert=warning+(b.length?' · B review':'')+(ice.length?' · ICE snapshot':' · icing unchecked')+' ↗'
+  $('alert').textContent=baseAlert
+  $('alert').classList.toggle('danger',!prof.valid)
   $('riskCount').textContent=items.length+' flags'
-  $('riskList').replaceChildren(document.createTextNode(warning+'. 500 ft display threshold except within 2 NM of endpoints (only >30 ft below DEM). No alerts ≠ safe.'))
+  $('riskList').replaceChildren(document.createTextNode(warning+'. Amber ≤500 ft / 0.5 NM · red ≤100 ft / 0.1 NM. First and last 0.6 NM: terrain only if >30 ft below centerline DEM. Negative side gap = higher terrain nearby. No alerts ≠ safe.'))
   for(const e of items){
     const btn=document.createElement('button')
     btn.textContent=e.at.toFixed(1)+' NM · '+e.label+' · '+(e.detail||'Verify shelves and clearance before entry.')
@@ -725,8 +961,9 @@ function publishRisks(){
       $('riskList').append(a)
     }
   }
-  events=[...checks,...risks].sort((a,b)=>a.at-b.at)
-  if(incomplete||out.length)$('profile').textContent=warning+' · TOD withheld'
+  events=[...checks,...risks.filter(e=>e.kind!=='PROX'),...out].sort((a,b)=>a.at-b.at)
+  if(drill)$('profile').textContent=drill.code+' · '+drill.name+' '+drill.r+' · '+drill.afe+' ft AFE demo'
+  else if(incomplete||out.length)$('profile').textContent=warning+' · TOD withheld'
   else $('profile').textContent=prof.goal==null?'No destination elevation':('Target '+prof.goal+' ft MSL · TOD '+(total-prof.tod).toFixed(1)+' NM to end · verify independently')
   showEvents()
   if(chart)refreshChart()
@@ -749,6 +986,83 @@ $('iceFile').onchange=async e=>{
   if(total)publishRisks()
 }
 import {decode} from './weather.mjs'
+let compareJob=0
+function clearComparison(){
+  compareJob++
+  $('results').replaceChildren()
+  $('compare').disabled=false
+}
+$('route').oninput=()=>{clearComparison();noiseChoice()}
+$('useReports').onchange=clearComparison
+const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
+$('compare').onclick=async()=>{
+  if(!db)return
+  pause()
+  clearComparison()
+  const job=compareJob,active=()=>job===compareJob,results=$('results')
+  $('compare').disabled=true
+  try{
+    const idsInBox=$('route').value.trim().split(/\s+/)
+    const plan=parse(idsInBox[0]+' '+idsInBox.at(-1),db)
+    const rows=candidates(plan[0].id+' '+plan.at(-1).id,db,fields)
+    for(const row of rows){
+      row.points=noisePlan(row.points)
+      row.nm=row.points.at(-1).at
+    }
+    const settings={}
+    for(const input of document.querySelectorAll('#settings input')){
+      if(!input.value||!input.checkValidity())throw Error('Check the flight profile values.')
+      settings[input.id]=Number(input.value)
+    }
+    const ids=stationsFor(rows,db,fields),obs=new Map()
+    const reports=$('useReports').checked?Promise.all(ids.map(async id=>{
+      try{
+        const res=await fetch('https://api.weather.gov/stations/'+id+'/observations/latest',{signal:AbortSignal.timeout(8500)})
+        if(res.ok)obs.set(id,(await res.json()).properties)
+      }catch{/* Missing reports are explicit review flags. */}
+    })):Promise.resolve()
+    const measured=[]
+    for(const row of rows){
+      if(!active())return
+      results.textContent='Checking '+(measured.length+1)+' / '+rows.length+' · terrain & airspace…'
+      measured.push(await terrainCheck(row,settings,fields,airspace,warm,sample,active))
+    }
+    if(!active())return
+    results.textContent='Checking station reports…'
+    await reports
+    if(!active())return
+    const ranked=rank(measured,obs)
+    const first=ranked[0].cautions.length?null:ranked[0]
+    results.replaceChildren(node('p',settings.alt+' ft MSL · '+settings.gs+' kt · '+(first?'First to review: '+first.label:'Comparison only · no suggestion. Review data gaps and flags.')))
+    results.append(node('small','Nominal margins outside the first/last 2 NM. Terrain every 0.1 NM, center and ±0.5 NM. WX: '+($('useReports').checked?'latest station snapshots, not route coverage':'off')+'.'))
+    for(const r of ranked){
+      const card=node('article','')
+      const title=node('b',r.label+' / '+r.nm.toFixed(1)+' NM')
+      card.append(title,node('code',r.route))
+      const estimate=fuelPlan(profile(r.points,fields,settings),r.nm,settings.gs,fuel)
+      if(estimate)card.append(node('div',Math.round(estimate.minutes)+' min · '+estimate.burn.toFixed(1)+' gal trip · '+estimate.required.toFixed(1)+' incl. reserve'+(estimate.margin<0?' · SHORT':'')))
+      card.append(node('div','Peak '+fmt(r.peak)+' ft MSL · min gap '+(r.valid?fmt(r.low):'—')+' ft'))
+      card.append(node('div','B/C/D: '+([...new Set(r.entries.map(e=>e.label.split(' · ').at(-1)))].join(', ')||'none modeled')))
+      if(r.cautions.length)card.append(node('strong',r.cautions.join(' · ')))
+      if($('useReports').checked){
+        const details=node('details','')
+        details.append(node('summary','Station reports · '+(r.wx.notes.length||'none')))
+        for(const note of r.wx.notes)details.append(node('p',note))
+        card.append(details)
+      }
+      const button=node('button','Preview this route')
+      button.onclick=()=>{
+        $('route').value=r.route
+        $('join').dataset.dest=plan.at(-1).id
+        $('join').value=''
+        preview()
+        if(total)overview()
+      }
+      card.append(button);results.append(card)
+    }
+  }catch(e){if(active())results.textContent=e.message}
+  finally{if(active())$('compare').disabled=false}
+}
 const reports=new Map()
 let wxJob=0
 function resetWX(){
@@ -809,9 +1123,10 @@ $('wxAdd').onclick=()=>{
   else $('station').placeholder='Use Kxxx'
 }
 setInterval(()=>{if(reports.size)paintWX()},60000)
-import {plot,position,highest,summits,fmt} from './terrain.mjs?v=air7'
+import {plot,position,highest,summits,fmt} from './terrain.mjs?v=warn1'
 let high=null,ridgePins=[],nextRidge=null
-for(const id of ['toggle','miniToggle','compact','wx'])$('tools').append($(id))
+
+
 function jumpToHill(hill){
   if(!hill)return
   closePane();pause();flat=false;follow=true;$('flat').textContent='2D'
@@ -820,6 +1135,7 @@ function jumpToHill(hill){
 $('peak').onclick=()=>jumpToHill(high)
 $('ridge').onclick=()=>jumpToHill(nextRidge)
 for(const id of ['higher','lower'])$(id).onclick=()=>{
+  clearComparison()
   $('alt').value=Math.max(0,Math.min(18000,Number($('alt').value)+(id==='higher'?500:-500)))
   refresh();updateHUD(true)
 }
@@ -844,7 +1160,7 @@ function terrainHUD(pos){
   if(!follow||flat)displayView()
   const ground=sample(pos),alt=prof.altitude(d)
   $('planAlt').textContent=prof.valid?fmt(alt):'—'
-  $('cruise').textContent='CRZ '+fmt(cfg.alt)
+  $('cruise').textContent=drill?drill.r+' · '+drill.name:'CRZ '+fmt(cfg.alt)
   $('surface').textContent='Ground '+fmt(ground)+' ft MSL'
   const gap=alt-ground
   $('heightAGL').textContent=prof.valid&&Number.isFinite(gap)?(gap<0?'Below DEM by '+fmt(-gap)+' ft':fmt(gap)+' ft AGL'):'AGL unavailable'

@@ -7,14 +7,24 @@
 <title>3DFlightPlan · Fly it before you fly it</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.css">
 <link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./flight.css?v=air7">
+<link rel="stylesheet" href="./flight.css?v=brief1">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
-<script type="module" src="./app.js?v=air7"></script>
+<script type="module" src="./app.js?v=brief1"></script>
 </head>
 <body>
-<header><strong><i>✈</i> 3DFlightPlan</strong><span id="trip"></span><nav id="tools"></nav><a href="https://github.com/guori12321/3DFlightPlan">GitHub ↗</a></header>
+<header><strong><i>✈</i> 3DFlightPlan</strong><nav id="tools" aria-label="Flight planning">
+<button id="toggle" aria-expanded="true" aria-controls="flightPanel">Flight plan</button>
+<button id="openBrief" aria-controls="tripBrief" aria-expanded="false" title="Airport, route frequencies and YouTube">Brief</button>
+<button id="patterns" aria-label="Traffic pattern">Pattern</button>
+<button id="wx" aria-label="Weather">WX</button>
+<button id="backRoute" hidden>Exit pattern</button>
+</nav><span id="trip"></span><a href="https://github.com/guori12321/3DFlightPlan">GitHub ↗</a><nav id="views" aria-label="View panels">
+<button id="compact" aria-label="Compact controls" aria-pressed="false">Focus</button>
+<button id="atc" aria-controls="radio" aria-expanded="false">ATC</button>
+<button id="miniToggle" aria-controls="chart" aria-expanded="false">VFR chart</button>
+</nav></header>
 <main>
 <div id="map"></div>
 <div id="instruments">
@@ -22,6 +32,7 @@
   <svg id="airPath" aria-hidden="true" hidden>
     <path id="airOutline"/>
     <path id="airPlan"/>
+    <path id="airWarn" stroke="#ffb044" stroke-width="4"/>
     <path id="airConflict"/>
     <path id="airUnknown" stroke="#e2e7ee" stroke-width="3" stroke-dasharray="5 6"/>
     <g id="heightGuide">
@@ -47,23 +58,67 @@
   <div class="hud" id="altimeter"><small>PLAN · FT MSL</small><b id="planAlt">—</b>
   <div><button id="lower" aria-label="Lower cruise 500 feet">−</button><button id="higher" aria-label="Raise cruise 500 feet">+</button><span id="cruise"></span></div></div>
   <button id="ridge" class="hud" title="Jump to the highest sampled terrain ahead"><small id="look">HIGH POINT · NEXT 10 NM</small><b id="nextHeight">—</b><span id="nextGap">Sampling…</span></button>
-  <div class="hud" id="aglBox"><span id="surface">Terrain —</span><b id="heightAGL">— ft AGL</b></div>
+  <div class="hud" id="aglBox"><div><span id="surface">Terrain —</span><b id="heightAGL">— ft AGL</b></div><button id="nearestBox" title="Show all enabled airspace"><span id="airName">B/C/D · EST</span><b id="airDelta">—</b></button></div>
 </div>
-<section>
+<div id="tripBrief" role="region" aria-label="Route briefing" hidden>
+<div class="briefHead">
+<div class="paneTitle"><b>Route briefing</b><button id="closeBrief" class="hidePanel">Hide brief</button></div>
+<div class="row"><button data-view="dest">Airport</button><button data-view="com">Frequencies</button><button data-view="clips">Videos</button></div>
+<small>FAA snapshot · 26 Nov – 24 Dec 2026 · not live<br>Rehearsal only · verify current charts &amp; NOTAMs</small>
+</div>
+<div id="briefBody"></div></div>
+<section id="flightPanel">
+<div class="paneTitle"><b>Flight plan</b><button class="hidePanel" id="hidePlan">Hide plan</button></div>
+<details id="aircraft"><summary>Aircraft · <span id="airLabel">C172S example</span></summary>
+<p>Default: C172S example · 9:1 at 68 KIAS · 110 kt GS · 11 / 9 / 7 GPH. Verify against the specific POH and loading.</p>
+<div class="row"><button type="button" id="use172">Reset C172S</button><button type="button" id="useCustom">Apply my aircraft</button></div>
+<label>Aircraft name<input id="airNameInput" maxlength="16" placeholder="My airplane"></label>
+<div class="grid" id="airInputs"></div>
+<small id="airNote">Fill all aircraft fields before applying. Custom settings last for this tab session only.</small></details>
 <form id="plan">
 <label for="route">ROUTE · US LOWER 48</label>
 <textarea id="route" required maxlength="1500" spellcheck="false" placeholder="Paste ForeFlight identifiers">KRHV VPCAL KLVK SALAD VPWAL KCCR SGD O69</textarea>
 <div class="row"><button class="primary">Preview route</button><button type="button" id="reverse">Reverse</button><button type="button" id="copy">Copy</button></div>
 </form>
+<div id="noiseChoice" hidden>
+<label><input type="checkbox" id="quietRoute"> KRHV 31R · Quiet One departure demo</label>
+<small>Approximate Ocala Ave crossing and right turn. The turn shape, end and link to your next fix are illustrative. Verify runway, current guidance, terrain and ATC. <a href="https://files.santaclaracounty.gov/migrated/PilotInsert-RHV.pdf" target="_blank" rel="noopener">County diagram ↗</a></small>
+</div>
+<details id="suggestions"><summary>Suggest routes · two airports</summary>
+<p>Regional VFR rehearsal · 10–250 NM. Use the first and last airport in the box above. Intermediate fixes and pattern legs are excluded from this comparison.</p>
+<label><input type="checkbox" id="useReports" checked> Check latest station reports</label>
+<small>Sends up to seven nearby station IDs to NWS. Elevation tiles disclose approximate areas. Not a forecast or flight briefing.</small>
+<button id="compare">Compare routes</button>
+<div id="results" role="status"></div>
+<p>Screening only: three terrain traces, B/C/D snapshot and sparse surface observations. No obstacles, TFRs, special-use airspace, winds aloft, cloud clearance or aircraft performance. Verify all routing and current conditions independently.</p>
+<a href="https://aviationweather.gov/" target="_blank" rel="noopener">Aviation Weather Center ↗</a>
+</details>
 <div role="alert" id="error"></div>
 <div id="layers">
 <label><input type="checkbox" id="B" checked>Bravo</label>
 <label><input type="checkbox" id="C" checked>Charlie</label>
 <label><input type="checkbox" id="D" checked>Delta</label>
-<label><input type="checkbox" id="glide">Glide</label>
+<label><input type="checkbox" id="glide" checked>Glide</label>
 <label><input type="checkbox" id="cues" checked>Briefing points</label>
 </div>
+<label><input id="landmarks" type="checkbox" checked> Highways &amp; lakes</label>
+<small id="landmarkNote" hidden>Landmark tiles unavailable.</small><br>
+<label><input id="nearestOnly" type="checkbox" checked> Nearest layer only · distance colors</label>
+<small class="distanceKey"><span>Farther</span> · <span>≤500 ft / 0.5 NM</span> · <span>≤100 ft / 0.1 NM</span><br>Boundary proximity only, not clearance. Inside stays labeled.</small>
 <div id="limits">Tap ground outlines for limits · ft MSL · not live</div>
+<details id="fuelPanel"><summary>Fuel · <span id="burnTotal">estimate</span></summary>
+<small>Example inputs · US gallons, GPH, constant GS. Replace with aircraft data. Starting fuel is usable gallons before taxi.</small>
+<div class="grid">
+<label>Usable gal<input type="number" id="usable" placeholder="Unknown" min="0" step="any"></label>
+<label>Taxi gal<input type="number" id="taxi" value="1" min="0" step="any"></label>
+<label>Reserve min<input type="number" id="reserveMin" value="60" min="0" step="any"></label>
+<label>Climb GPH<input type="number" id="climbBurn" value="11" min="0.1" step="any"></label>
+<label>Cruise GPH<input type="number" id="cruiseBurn" value="9" min="0.1" step="any"></label>
+<label>Descent GPH<input type="number" id="descentBurn" value="7" min="0.1" step="any"></label>
+</div>
+<output id="fuelDetails"></output>
+<small>Reserve uses cruise burn, not a regulatory check. No alternate, delays, leaning or wind correction beyond your GS. Standalone pattern uses 80 kt and includes taxi.</small>
+</details>
 <details id="wxPanel"><summary>Weather · clouds &amp; visibility</summary>
 <p>NWS station observations · not forecasts. Heights ft AGL at station. BKN / OVC / VV set ceiling. VV = vertical visibility into obscuration, not fog depth. FG = fog, BR = mist. Fog and cloud tops unknown.</p>
 <div class="row"><input id="station" aria-label="Station ICAO" placeholder="KLVK" maxlength="4"><button id="wxAdd">Check</button></div>
@@ -74,20 +129,31 @@
 </details>
 <details id="riskPanel"><summary>Risk review · <span id="riskCount">loading</span></summary>
 <div id="riskList"></div>
-<p>Centerline DEM only, ~0.2 NM spacing. No obstacle, corridor, aircraft performance, TFR or live weather checks. Margins are visual filters, not minima. B/C/D FAA geometry snapshot · Oct 2026. Check current charts and NOTAMs.</p>
+<p>DEM center and ±0.25 / 0.5 NM, ~0.1 NM spacing up to 500 NM. No obstacle, continuous corridor, aircraft performance, TFR or live weather checks. Margins are visual filters, not minima. B/C/D FAA geometry snapshot · Oct 2026. Check current charts and NOTAMs.</p>
 <label>Freezing level ft MSL (optional)<input type="number" min="0" max="40000" step="100" id="freeze" placeholder="Unknown"></label>
 <p>Compare with moisture and temperature along your flight. Icing can occur outside marked areas. <a href="https://aviationweather.gov/gfa/?tab=ice" target="_blank" rel="noopener">AWC icing ↗</a> · <a target="_blank" rel="noopener" href="https://aviationweather.gov/api/data/gairmet?format=geojson&amp;hazard=ice">Open ICE GeoJSON ↗</a></p>
 <label>Import AWC ICE GeoJSON<input type="file" id="iceFile" accept=".json,.geojson,application/json"></label>
 <div id="iceStatus">No icing forecast loaded</div>
 </details>
-<label id="joinRow" hidden>KRHV arrival demo · <select id="join"><option value="31R">31R right downwind</option><option value="31L">31L left downwind</option><option value="13R">13R right downwind</option><option value="13L">13L left downwind</option><option value="">Original route</option></select></label>
-<details id="settings" open><summary>Flight profile · C172S</summary>
+<label id="joinRow" hidden>Arrival via downwind · demo <select id="join"></select></label>
+<details id="patternPanel"><summary>Traffic pattern · fly a circuit</summary>
+<div class="row"><select id="field" aria-label="Airport"></select><select id="runway" aria-label="Runway"></select></div>
+<div class="row"><label>Traffic<select id="side"><option value="">Choose side</option><option value="L">Left</option><option value="R">Right</option></select></label>
+<label>Demo ft AFE<input type="number" min="300" max="3000" value="1000" id="patternHeight"></label></div>
+<div id="patternInfo"></div>
+<div class="row"><button id="departure">Departure</button><button id="arrival">Arrival</button><button id="lap" class="primary">Circuit</button></div>
+<small>Standalone rehearsal · 80 kt · schematic turns, not a clearance. Side from runway snapshot where available. Check airport procedures, terrain, wind and ATC. No noise track applied.</small>
+<p id="quiet" hidden>KRHV 31R: standalone drills omit Quiet One. For the noise demo select it on the KRHV route. <a href="https://files.santaclaracounty.gov/migrated/PilotInsert-RHV.pdf" target="_blank" rel="noopener">County noise diagram ↗</a></p>
+</details>
+<details id="settings" open><summary>Flight profile</summary>
 <div class="grid">
 <label>Cruise ft MSL<input id="alt" type="number" min="0" max="18000" value="3500"></label>
 <label>GS kt<input id="gs" type="number" min="30" max="400" value="110"></label>
 <label>Descent fpm<input id="fpm" type="number" min="100" max="2000" value="500"></label>
 <label>End ft AFE<input id="target" type="number" min="0" max="5000" value="1000"></label>
 <label>Lead NM<input id="lead" type="number" min="1" max="30" value="7"></label>
+<label>Climb fpm<input id="climbRate" type="number" min="100" max="3000" value="500"></label>
+<label>Glide kt<input id="glideSpeed" type="number" min="30" max="200" value="68"></label>
 <label>Glide : 1<input id="ratio" type="number" min="1" max="60" value="9" step=".1"></label>
 <label>Reserve ft<input id="reserve" type="number" min="0" max="5000" value="500"></label>
 <label>Wind kt<input id="wind" type="number" min="0" max="60" value="0"></label>
@@ -95,37 +161,59 @@
 <label>Playback<select id="speed"><option>1</option><option>10</option><option selected>60</option><option>120</option></select> ×</label>
 </div>
 <div id="profile"></div>
-<small>500 fpm climb · target over destination or at demo downwind, not assigned TPA. Glide: C172S 68 KIAS example · coarse DEM, headwind penalty only. No turns, drift or obstacles. Verify POH. Briefing points are not instructions.</small>
+<small>Target over destination or at demo downwind, not assigned TPA. Glide: coarse DEM, headwind penalty only. No turns, drift or obstacles. Verify POH. Briefing points are not instructions.</small>
 </details>
-<details><summary>Runway &amp; traffic pattern</summary>
-<select id="field" aria-label="Airport"></select><select id="runway" aria-label="Runway"></select>
-<div class="row"><button id="departure">Departure</button><button id="arrival">Arrival</button><button id="lap">Circuit</button></div>
-<div id="patternInfo"></div>
-<small>Illustration only · no ATC, noise or local procedures. Overview clears diagram.</small>
-</details>
+
 <details><summary>Briefing list · estimated</summary><div id="list"></div>
 <small>First potential entry per area only. Check controlling facility, hours, exclusions, instructions and current charts. Not a call point or authorization. B requires clearance; establish two-way communications before C/D entry.</small></details>
 <details><summary>Formats &amp; map sources</summary>
 Space-separated airport, navaid and fix IDs, DCT or decimal lat,lon. Include both airports. Expand airways and procedures first. Example: KRHV KLVK KTVL.
 <p>FAA NASR · 26 Nov 2026 snapshot. Airspace retrieved 19 Dec 2026. Simulated profile and ground trace only. Your route is parsed locally; map providers receive your IP and viewed tile areas.</p>
+<p>Landmarks: <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></p>
 <a href="https://github.com/guori12321/3DFlightPlan#sources">Credits &amp; limitations ↗</a>
 </details>
 </section>
 <div id="notice" role="status">Loading map…</div>
-<button id="toggle" aria-expanded="true">Hide plan</button>
-<button id="miniToggle" aria-controls="chart" aria-expanded="false">VFR chart</button>
+<script>setTimeout(()=>{const el=document.getElementById('notice')
+if(el.textContent==='Loading map…'){const a=document.createElement('a');a.href=location.href;a.textContent='Retry';el.replaceChildren('Still loading map… ',a);el.style.pointerEvents='auto'}},14000)</script>
+<div id="radio" hidden>
+<div class="paneTitle"><b>ATC practice</b><button class="hidePanel" id="radioClose">Hide ATC</button></div>
+<small>REHEARSAL · NOT LIVE · NO AUTHORITY</small>
+<label><input type="checkbox" id="holdCalls" checked> Pause at calls</label>
+<details id="bayAudio" open><summary>Bay Area · pilot recordings</summary>
+<select id="bayExample" aria-label="Bay Area flight recording"><option value="wEUv2tVICX8">C172 · San Francisco Bay Tour</option><option value="7jnKX7rCh4E">DA40 · Oakland to Half Moon Bay</option></select>
+<div class="row"><button id="watch">Load YouTube player</button><a id="externalVideo" rel="noreferrer" target="_blank">Original ↗</a></div>
+<div id="player"></div>
+<small>Historical pilot videos with radio · not this week or synced to your route. Loads YouTube on request.</small></details>
+<div id="radioControls">
+<a id="listen" href="https://www.liveatc.net/" target="_blank" rel="noreferrer">LiveATC ↗</a>
+<details><summary>Local recordings at this cue</summary>
+<label>Recorded date (Pacific)<input type="date" id="clipDate"></label>
+<label>Instruction<select id="clipTag"><option>Reroute</option><option>Higher</option><option>Lower</option><option>Sequence</option><option>Handoff</option><option>Other</option></select></label>
+<label>Attach pilot / ATC clips<input type="file" multiple accept="audio/*,.m4a,.wav,.mp3" id="clip"></label>
+<label><input type="checkbox" id="week"> This week only · Pacific</label>
+<select id="filterTag" aria-label="Filter by instruction"><option value="">All instructions</option></select>
+<div id="localTracks"></div>
+<small>Local only · dates supplied by you. Resets when route or profile changes.</small></details>
+</div>
+<div id="radioNow"></div>
+<div id="radioList"></div>
+<small>Positions are illustrative, not mandatory calls. Examples omit local procedures and frequencies. Check current sources and instructions.</small>
+</div>
 <div id="chart" hidden>
-<div class="row"><b>FAA Sectional</b><button id="fitChart">Fit</button><button id="lock">Follow</button><button id="closeChart" aria-label="Close chart">×</button></div>
+<div class="paneTitle"><b>FAA Sectional</b><div class="chartActions"><button id="editRoute" aria-pressed="false">Edit route</button><button id="fitChart" title="Fit entire route">Fit</button><button id="lock" aria-pressed="false" title="Keep aircraft in view">Follow</button></div><button id="closeChart" class="hidePanel">Hide chart</button></div>
+<div id="editTools" hidden>
+<div class="row"><button id="undoRoute">Undo</button><button id="removeFix">Remove fix</button></div>
+<small id="editHint" role="status"></small>
+</div>
 <div id="sectional"></div>
 <small id="edition">FAA AIS · edition unverified · not for navigation</small>
 </div>
-<button id="compact" aria-label="Compact controls" aria-pressed="false">Focus</button>
-<button id="wx" aria-label="Weather">WX</button>
 <canvas id="mini" width="560" height="400" hidden></canvas>
 <aside>
 <button id="alert" aria-label="Open risk review">Terrain pending · WX not checked</button>
 <div class="row" id="legRow"><strong id="leg">Route preview</strong><output id="distance"></output></div>
-<div id="stats"></div><div id="range"></div>
+<div id="stats"></div><button id="range" title="Aircraft &amp; glide settings"></button>
 <div id="key"><span>PLAN</span><span>GROUND</span><span>LOW MARGIN</span><span>FT MSL</span><output id="bandInfo" hidden></output><button id="fitAir" title="Toggle terrain detail or full airspace heights" aria-pressed="false">Fit airspace</button><button id="peak">Route high point</button></div>
 <canvas id="plot" width="1000" height="120" aria-label="Route centerline terrain, airspace and altitude profile in feet MSL. Tap to seek."></canvas>
 <input type="range" aria-label="Route progress" min="0" max="10000" value="0" id="slider">

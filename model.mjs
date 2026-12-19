@@ -3,13 +3,14 @@ export function locationAt(points,d){
   const a=points[i],b=points[i+1],f=(d-a.at)/(b.at-a.at)
   return a.p.map((x,k)=>x+(b.p[k]-x)*f)
 }
-export function profile(points,fields,{alt,gs,fpm,target}){
+export function profile(points,fields,{alt,gs,fpm,target,climbRate=500}){
   const dest=points.at(-1),end=points.find(v=>v.pattern)||dest,start=fields[points[0].id],field=fields[dest.id]
-  const rate=fpm*60/gs, climb=500*60/gs
+  const rate=fpm*60/gs, climb=climbRate*60/gs
   const goal=field==null?null:field+target
   const tod=goal==null?null:end.at-(alt-goal)/rate
   const top=start==null?0:(alt-start)/climb
-  const altitude=d=>d>end.at?field+target*(dest.at-d)/(dest.at-end.at):Math.min(alt,start==null?Infinity:start+d*climb,goal==null?Infinity:goal+(end.at-d)*rate)
+  const abeam=points.find(v=>v.abeam)||end
+  const altitude=d=>d>end.at?(d<=abeam.at?goal:field+target*(dest.at-d)/(dest.at-abeam.at)):Math.min(alt,start==null?Infinity:start+d*climb,goal==null?Infinity:goal+(end.at-d)*rate)
   const valid=top>=0&&(goal==null||alt>=goal)&&top<=(tod??end.at)
   return {altitude,valid,tod,goal,top}
 }
@@ -99,7 +100,7 @@ export function envelope(pos,alt,cfg,sample){
   for(let i=0;i<72;i++){
     const angle=i*Math.PI/36
     const headwind=Math.max(0,cfg.wind*Math.cos(angle-cfg.from*Math.PI/180))
-    const ratio=cfg.ratio*(1-headwind/68)
+    const ratio=cfg.ratio*(1-headwind/(cfg.glideSpeed||68))
     let limit=0,missing=false
     for(let step=1;step<=500;step++){
       const nm=step*.05

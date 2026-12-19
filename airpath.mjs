@@ -48,17 +48,17 @@ export function stations(points,step=.1){
 
 // Stop at the near plane instead of drawing a spurious line through the camera.
 export function airPaths(project,track,at,profile){
-  const paths={normal:'',below:'',unknown:'',avoid:[]}
+  const paths={normal:'',warn:'',below:'',unknown:'',avoid:[]}
   let previous=null,lastKind,prior
-  const add=(pos,d,h)=>{
+  const add=(pos,d,h,level)=>{
     const alt=profile.altitude(d),p=project(pos,alt)
     if(!p){previous=null;lastKind=null;return}
     const last=paths.avoid.at(-1)
     if(!last||Math.hypot(p[0]-last[0],p[1]-last[1])>9)paths.avoid.push(p)
     const xy=p[0].toFixed(1)+' '+p[1].toFixed(1)
-    const state=!Number.isFinite(h)?'unknown':alt<h?'below':'normal'
+    const state=level===2?'below':!Number.isFinite(h)?'unknown':alt<h?'below':level?'warn':'normal'
     if(previous){
-      const kind=state==='below'||prior==='below'?'below':state==='unknown'||prior==='unknown'?'unknown':'normal'
+      const kind=state==='below'||prior==='below'?'below':state==='unknown'||prior==='unknown'?'unknown':state==='warn'||prior==='warn'?'warn':'normal'
       paths[kind]+=(kind===lastKind?'L':'M'+previous+'L')+xy
       lastKind=kind
     }
@@ -72,7 +72,7 @@ export function airPaths(project,track,at,profile){
       const f=(at-a.at)/(b.at-a.at)
       add(a.p.map((v,k)=>v+(b.p[k]-v)*f),at,a.height+(b.height-a.height)*f)
     }
-    add(b.p,b.at,b.height)
+    add(b.p,b.at,b.height,b.level)
   }
   return paths
 }

@@ -30,7 +30,7 @@ function fill(ctx,path,color,alpha){
 }
 
 // Break edges behind the viewer. Never close a clipped ring across the sky.
-export function drawVolumes(canvas,view,project,features,enabled,terrain,mode,avoid){
+export function drawVolumes(canvas,view,project,features,enabled,terrain,mode,avoid,highlight){
   const {center,width:w,height:h,zoom}=view
   const ratio=Math.min(1.5,devicePixelRatio)
   if(canvas.width!==Math.round(w*ratio)||canvas.height!==Math.round(h*ratio)){
@@ -46,7 +46,7 @@ export function drawVolumes(canvas,view,project,features,enabled,terrain,mode,av
   g.lineJoin='round'
   for(const {rings,id,top,floor,text,code} of nearby(features,center,radius)){
     if(!enabled.has(id))continue
-    const color=palette[id]
+    const color=highlight||palette[id]
     if(groundOnly){
       const candidates=[]
       let closest=Infinity
@@ -128,7 +128,7 @@ export function drawVolumes(canvas,view,project,features,enabled,terrain,mode,av
       }
     }
     if(candidates.length)tags.push({color,text,code,closest,candidates})
-    const fade=Math.max(.28,1-closest/radius*.65)
+    const fade=highlight?1:Math.max(.28,1-closest/radius*.65)
     if(complete){
       fill(g,roof,color,.055*fade)
       if(floor!==null)fill(g,base,color,.09*fade)
@@ -140,7 +140,7 @@ export function drawVolumes(canvas,view,project,features,enabled,terrain,mode,av
     stroke(g,guides,color,1.25,.95*fade,[3,4])
     for(const [edge,strong] of [[upper,floor===null],[lower,floor!==null]]){
       stroke(g,edge,'#081c32',strong?4:2.5,.7*fade)
-      stroke(g,edge,color,strong?2.25:1.35,fade)
+      stroke(g,edge,color,highlight?(strong?3.2:2):strong?2.25:1.35,fade)
     }
   }
   return labels(g,tags,w,h,avoid)

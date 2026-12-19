@@ -1,4 +1,4 @@
-import {palette} from './volumes.mjs?v=air5'
+import {palette} from './volumes.mjs?v=near1'
 export const fmt=n=>Number.isFinite(n)?Math.round(n).toLocaleString('en-US'):'—'
 export function highest(track,start=0,end=Infinity){
   let high=null
@@ -51,11 +51,11 @@ export function plot(canvas,samples,points,prof,d,total,peak,revision=0,bands=nu
 function drawSections(g,bands,X,Y,h,ceiling){
   g.save()
   const labels=[]
-  for(const {lo,hi,id,code,floor,top,exclusion,exclusive} of bands){
+  for(const {lo,hi,id,code,floor,top,exclusion,exclusive,highlight} of bands){
     if(floor>=ceiling||top<=0)continue
     const x=X(lo),w=X(hi)-x,y=Y(Math.min(ceiling,top)),bottom=Y(Math.max(0,floor??0))
     if(bottom<=y)continue
-    const color=exclusion?'#f1b47e':palette[id]
+    const color=exclusion?'#f1b47e':highlight||palette[id]
     g.fillStyle=color;g.strokeStyle=color
     g.globalAlpha=.16;g.fillRect(x,y,w,bottom-y)
     g.globalAlpha=.9;g.lineWidth=1
@@ -93,7 +93,7 @@ function paintProfile(g,width,height,samples,points,prof,total,peak,bands,fitAir
     g.fillStyle='#9ac3dd';g.textAlign='right';g.fillText('ABOVE',39,11)
     g.textAlign='center'
     for(const b of above){
-      const x=X(b.lo),width=Math.max(1,X(b.hi)-x),color=b.exclusion?'#fdba74':palette[b.id]
+      const x=X(b.lo),width=Math.max(1,X(b.hi)-x),color=b.exclusion?'#fdba74':b.highlight||palette[b.id]
       g.fillStyle=color+'35';g.fillRect(x,1,width-1,13)
       g.fillStyle=color;g.fillRect(x,13,width-1,1)
       const text=b.exclusion?'EXCL':b.id+' '+fmt(b.floor)
@@ -151,6 +151,12 @@ function paintProfile(g,width,height,samples,points,prof,total,peak,bands,fitAir
       g.stroke();g.restore()
       missingStart=null
     }
+  }
+  for(let i=1;i<samples.length;i++){
+    const a=samples[i-1],b=samples[i],level=Math.max(a.level||0,b.level||0)
+    if(!level)continue
+    g.fillStyle=level===2?'#ff5a56':'#ffb14a'
+    g.fillRect(X(a.at),h-4,Math.max(1,X(b.at)-X(a.at)+.6),4)
   }
   if(peak){
     const x=X(peak.at),y=Y(peak.height)
