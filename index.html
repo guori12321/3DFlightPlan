@@ -7,15 +7,35 @@
 <title>3DFlightPlan · Fly it before you fly it</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.css">
 <link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./flight.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
 <script type="module" src="./app.js"></script>
 </head>
 <body>
-<header><strong><i>✈</i> 3DFlightPlan</strong><span>Fly it before you fly it.</span><a href="https://github.com/guori12321/3DFlightPlan">GitHub ↗</a></header>
+<header><strong><i>✈</i> 3DFlightPlan</strong><span id="trip"></span><nav id="tools"></nav><a href="https://github.com/guori12321/3DFlightPlan">GitHub ↗</a></header>
 <main>
 <div id="map"></div>
+<div id="instruments">
+  <svg id="chasePlane" viewBox="0 0 144 62" aria-hidden="true" hidden>
+    <g stroke="#102537" stroke-width="1.4" stroke-linejoin="round">
+      <path fill="#d5ebf7" d="M7 24 64 16 81 16 137 24 136 28 82 24 62 24 8 28Z"/>
+      <path stroke="#a4cbd6" d="M29 25 66 41M115 25 78 41"/>
+      <path fill="#f6fbfb" d="M60 30Q60 12 72 12T84 30L76 45 68 45Z"/>
+      <path fill="#254f69" d="M62 24 64 17 80 17 82 24Z"/>
+      <path fill="#f28b43" d="M61 29 83 29 79 36 65 36Z"/>
+      <path fill="#e1ecf2" d="M43 40 69 36H75L101 40 100 44H44Z"/>
+      <path fill="#f98745" d="M69 44 70 7 74 7 75 44Z"/>
+      <path stroke="#fff" stroke-width="2" d="M70 16H74"/>
+      <circle cx="7" cy="25" r="2.6" fill="#ff5252"/><circle cx="137" cy="25" r="2.6" fill="#54ffd2"/>
+    </g>
+  </svg>
+  <div class="hud" id="altimeter"><small>PLAN · FT MSL</small><b id="planAlt">—</b>
+  <div><button id="lower" aria-label="Lower cruise 500 feet">−</button><button id="higher" aria-label="Raise cruise 500 feet">+</button><span id="cruise"></span></div></div>
+  <button id="ridge" class="hud" title="Jump to the highest sampled terrain ahead"><small id="look">HIGH POINT · NEXT 10 NM</small><b id="nextHeight">—</b><span id="nextGap">Sampling…</span></button>
+  <div class="hud" id="aglBox"><span id="surface">Terrain —</span><b id="heightAGL">— ft AGL</b></div>
+</div>
 <section>
 <form id="plan">
 <label for="route">ROUTE · US LOWER 48</label>
@@ -91,11 +111,12 @@ Space-separated airport, navaid and fix IDs, DCT or decimal lat,lon. Include bot
 <canvas id="mini" width="560" height="400" hidden></canvas>
 <aside>
 <button id="alert" aria-label="Open risk review">Terrain pending · WX not checked</button>
-<div class="row"><strong id="leg">Route preview</strong><output id="distance"></output></div>
+<div class="row" id="legRow"><strong id="leg">Route preview</strong><output id="distance"></output></div>
 <div id="stats"></div><div id="range"></div>
-<canvas id="plot" width="1000" height="68" aria-label="Illustrative altitude profile"></canvas>
+<div id="key"><span>PLAN</span><span>GROUND</span><span>LOW MARGIN</span><span>FT MSL</span><button id="peak">Route high point</button></div>
+<canvas id="plot" width="1000" height="120" aria-label="Route centerline terrain and altitude profile in feet MSL. Tap to seek."></canvas>
 <input type="range" aria-label="Route progress" min="0" max="10000" value="0" id="slider">
-<div class="row"><button class="primary" id="play">▶ Fly</button><button id="follow">Follow</button><button id="forward">Ahead</button><button id="overview">Overview</button><button id="flat">2D</button></div>
+<div class="row" id="camera"><button class="primary" id="play">▶ Fly</button><button id="follow">Chase</button><button id="forward">Ahead</button><button id="overview">Overview</button><button id="flat">2D</button></div>
 <div id="stops"></div>
 </aside>
 </main>
