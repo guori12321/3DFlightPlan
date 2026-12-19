@@ -7,17 +7,31 @@
 <title>3DFlightPlan · Fly it before you fly it</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.css">
 <link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./flight.css?v=orbit2">
+<link rel="stylesheet" href="./flight.css?v=air7">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
-<script type="module" src="./app.js?v=orbit2"></script>
+<script type="module" src="./app.js?v=air7"></script>
 </head>
 <body>
 <header><strong><i>✈</i> 3DFlightPlan</strong><span id="trip"></span><nav id="tools"></nav><a href="https://github.com/guori12321/3DFlightPlan">GitHub ↗</a></header>
 <main>
 <div id="map"></div>
 <div id="instruments">
+  <canvas id="volumes" aria-hidden="true" hidden></canvas>
+  <svg id="airPath" aria-hidden="true" hidden>
+    <path id="airOutline"/>
+    <path id="airPlan"/>
+    <path id="airConflict"/>
+    <path id="airUnknown" stroke="#e2e7ee" stroke-width="3" stroke-dasharray="5 6"/>
+    <g id="heightGuide">
+      <path id="dropOutline"/>
+      <path id="dropLine"/>
+      <ellipse id="footprint" rx="9" ry="5"/>
+    </g>
+    <path id="sight"/>
+  </svg>
+  <span id="belowPlan" hidden>PLAN BELOW TERRAIN</span>
   <canvas id="chasePlane" width="400" height="300" aria-hidden="true" hidden></canvas>
   <div id="viewTools" role="group" aria-label="Camera controls">
     <button id="zoomIn" title="Zoom in" aria-label="Camera zoom in">+</button>
@@ -25,6 +39,7 @@
     <button id="resetView" title="Reset view (R)" aria-label="Reset camera">↺</button>
   </div>
   <div id="orbitTools">
+    <button id="airMode" title="Cycle airspace: 3D + ground, ground only, 3D only, off">Air · 3D + ground</button>
     <button id="panView" title="Switch between aircraft lock and free map pan">Free pan</button>
     <span id="angles"></span>
   </div>
@@ -48,7 +63,7 @@
 <label><input type="checkbox" id="glide">Glide</label>
 <label><input type="checkbox" id="cues" checked>Briefing points</label>
 </div>
-<div id="limits">Tap a shaded area for limits · not live</div>
+<div id="limits">Tap ground outlines for limits · ft MSL · not live</div>
 <details id="wxPanel"><summary>Weather · clouds &amp; visibility</summary>
 <p>NWS station observations · not forecasts. Heights ft AGL at station. BKN / OVC / VV set ceiling. VV = vertical visibility into obscuration, not fog depth. FG = fog, BR = mist. Fog and cloud tops unknown.</p>
 <div class="row"><input id="station" aria-label="Station ICAO" placeholder="KLVK" maxlength="4"><button id="wxAdd">Check</button></div>
@@ -92,7 +107,7 @@
 <small>First potential entry per area only. Check controlling facility, hours, exclusions, instructions and current charts. Not a call point or authorization. B requires clearance; establish two-way communications before C/D entry.</small></details>
 <details><summary>Formats &amp; map sources</summary>
 Space-separated airport, navaid and fix IDs, DCT or decimal lat,lon. Include both airports. Expand airways and procedures first. Example: KRHV KLVK KTVL.
-<p>FAA NASR · 26 Nov 2026 snapshot. Airspace retrieved 19 Dec 2026. Illustrative ground trace only. Your route is parsed locally; map providers receive your IP and viewed tile areas.</p>
+<p>FAA NASR · 26 Nov 2026 snapshot. Airspace retrieved 19 Dec 2026. Simulated profile and ground trace only. Your route is parsed locally; map providers receive your IP and viewed tile areas.</p>
 <a href="https://github.com/guori12321/3DFlightPlan#sources">Credits &amp; limitations ↗</a>
 </details>
 </section>
@@ -111,12 +126,12 @@ Space-separated airport, navaid and fix IDs, DCT or decimal lat,lon. Include bot
 <button id="alert" aria-label="Open risk review">Terrain pending · WX not checked</button>
 <div class="row" id="legRow"><strong id="leg">Route preview</strong><output id="distance"></output></div>
 <div id="stats"></div><div id="range"></div>
-<div id="key"><span>PLAN</span><span>GROUND</span><span>LOW MARGIN</span><span>FT MSL</span><button id="peak">Route high point</button></div>
-<canvas id="plot" width="1000" height="120" aria-label="Route centerline terrain and altitude profile in feet MSL. Tap to seek."></canvas>
+<div id="key"><span>PLAN</span><span>GROUND</span><span>LOW MARGIN</span><span>FT MSL</span><output id="bandInfo" hidden></output><button id="fitAir" title="Toggle terrain detail or full airspace heights" aria-pressed="false">Fit airspace</button><button id="peak">Route high point</button></div>
+<canvas id="plot" width="1000" height="120" aria-label="Route centerline terrain, airspace and altitude profile in feet MSL. Tap to seek."></canvas>
 <input type="range" aria-label="Route progress" min="0" max="10000" value="0" id="slider">
 <div class="row" id="camera"><button class="primary" id="play">▶ Fly</button><button id="follow">Chase</button><button id="forward">Ahead</button><button id="topView">Top</button><button id="overview">Overview</button><button id="flat">2D</button></div>
 <div id="stops"></div>
 </aside>
 </main>
-<footer>REHEARSAL ONLY · NOT FOR NAVIGATION · GROUND TRACE</footer>
+<footer>REHEARSAL ONLY · NOT FOR NAVIGATION · SIMULATED PROFILE</footer>
 </body></html>

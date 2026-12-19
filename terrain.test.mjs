@@ -1,4 +1,4 @@
-import {highest,position,summits} from './terrain.mjs'
+import {highest,position,summits,axisCeiling} from './terrain.mjs'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
@@ -18,4 +18,11 @@ test('Profile uses plot margins and clamps at endpoints',()=>{
 test('Labels prefer tallest local samples and avoid clustering',()=>{
   const track=[400,1100,1000,2000,300,500,740,320].map((height,at)=>({height,at}))
   assert.deepEqual(summits(track,7).map(p=>p.height),[2000,740])
+})
+
+test('Fit airspace includes overhead shelves without compressing terrain by default',()=>{
+  const bands=[{floor:7000,top:10000}]
+  assert.equal(axisCeiling(3500,bands,false).ceiling,4000)
+  assert.equal(axisCeiling(3500,bands,true).ceiling,10000)
+  assert.ok(axisCeiling(13000,bands,true).ceiling>13000)
 })

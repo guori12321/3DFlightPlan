@@ -28,6 +28,24 @@ test('Narrow polygon and re-entry detected',()=>{
  const air=[{properties:{CLASS:'C',IDENT:'TEST',bounds:[-121.501,36,-121.5009,38]},geometry:{type:'Polygon',coordinates:[[[-121.501,36],[-121.501,38],[-121.5009,38],[-121.5009,36],[-121.501,36]]]}}]
  assert.equal(reminders(p,air,profile(p,fields,cfg),7).length,2)
 })
+test('TNI excludes level flight and touches at the ceiling; TI includes them',()=>{
+ const points=[{at:0,p:[-122,37]},{at:10,p:[-121.8,37]}]
+ const geometry={type:'Polygon',coordinates:[[[-123,36],[-123,38],[-121,38],[-121,36],[-123,36]]]}
+ function entries(upper,start,end){
+  const properties={CLASS:'D',IDENT:'TEST',bounds:[-123,36,-121,38],LOWER_CODE:'SFC',UPPER_CODE:'MSL',UPPER_VAL:2500,UPPER_DESC:upper}
+  const prof={valid:true,altitude:d=>start+(end-start)*d/10}
+  return reminders(points,[{geometry,properties}],prof,0).map(e=>e.entry)
+ }
+ for(const upper of ['TI','TNI']){
+  assert.deepEqual(entries(upper,2499,2499),[0])
+  assert.deepEqual(entries(upper,2501,2501),[])
+  assert.deepEqual(entries(upper,2500,2500),upper==='TI'?[0]:[])
+  assert.deepEqual(entries(upper,2500,3000),upper==='TI'?[0]:[])
+  assert.deepEqual(entries(upper,3000,2500),upper==='TI'?[10]:[])
+  assert.deepEqual(entries(upper,2000,3000),[0])
+  assert.deepEqual(entries(upper,3000,2000),[5])
+ }
+})
 test('Ridge, missing terrain, below-reserve and 20kt headwind truncate glide',()=>{
  const point=[-122,37]
  const nm=(fn,wind=0)=>(envelope(point,3500,{...cfg,wind},fn)[0][1]-37)*60

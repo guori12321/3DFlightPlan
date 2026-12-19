@@ -10,7 +10,7 @@ header a{margin-left:0;font-size:13px}
 main{--panel:0px;--dock:clamp(222px,31vh,294px);--pad:17px}
 main.withChart{--panel:32%}
 main #map,main.withChart #map,#instruments{position:absolute;inset:0 var(--panel) var(--dock) 0}
-#instruments{pointer-events:none;overflow:hidden}
+#instruments{pointer-events:none;overflow:hidden;container-type:size}
 .hud{position:absolute;background:#0a1d2ef2;border:1px solid #7398ab66;box-shadow:0 2px 10px #00162640;backdrop-filter:blur(8px);padding:11px 14px;border-radius:11px;font:600 13px system-ui;color:#edf8ff;font-variant-numeric:tabular-nums;text-align:left}
 .hud b{font-size:25px;display:block;letter-spacing:-.6px}
 .hud small{font:700 10px system-ui;color:#bdcfdc;letter-spacing:1px}
@@ -26,8 +26,18 @@ main #map,main.withChart #map,#instruments{position:absolute;inset:0 var(--panel
 #instruments .warn,#ridge.warn b,#aglBox.warn b{color:#ff9278}
 .summit{background:#192431f5;border-color:#f0b852;cursor:pointer}
 .plane{font-size:40px;text-shadow:0 1px 4px #000,0 0 4px #082635;z-index:1;pointer-events:none}
+#airPath{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke-linejoin:round;stroke-linecap:round}
+#airPath[hidden],#airPath [hidden]{display:none}
+#airOutline{stroke:#051e31;stroke-width:6;opacity:.84}
+#airPlan{stroke:#60ffe1;stroke-width:3.5}
+#airConflict{stroke:#ff755d;stroke-width:4}
+#dropOutline{stroke:#041c2d;stroke-width:4;opacity:.72}
+#dropLine{stroke:white;stroke-width:2;stroke-dasharray:4 5}
+#footprint{fill:#102535b3;stroke:#ffdf87;stroke-width:2.25}
+#heightGuide.conflict :is(#dropLine,#footprint){stroke:#ff755d}
+#sight{stroke:white;stroke-width:2;filter:drop-shadow(0 1px 2px #062237)}
 #chasePlane[hidden],.plane[hidden]{display:none!important}
-#chasePlane{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:clamp(80px,11vw,148px);filter:drop-shadow(0 4px 5px #01162577)}
+#chasePlane{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:clamp(76px,9vw,120px);filter:drop-shadow(0 4px 5px #01162577)}
 .plane,.summit,.event{opacity:1!important}
 #map.orbiting :is(.maplibregl-canvas-container,canvas,.maplibregl-marker,.maplibregl-popup-content){touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
 #map.orbiting.dragging-view :is(canvas,.maplibregl-marker,.maplibregl-popup-content){cursor:grabbing}
@@ -60,6 +70,9 @@ main #map,main.withChart #map,#instruments{position:absolute;inset:0 var(--panel
 #map .maplibregl-ctrl-attrib.maplibregl-compact{margin:0 0 6px 6px}
 #map .maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show){width:24px;height:24px;padding:0;overflow:hidden}
 #map .maplibregl-ctrl-attrib.maplibregl-compact .maplibregl-ctrl-attrib-button{min-height:24px;width:24px;height:24px;padding:0}
+#map .maplibregl-ctrl-bottom-left{max-width:calc(100% - 146px)}
+#map .maplibregl-ctrl-attrib.maplibregl-compact-show{max-width:min(245px,100%)}
+#map .maplibregl-ctrl-attrib-inner{line-height:14px;white-space:normal}
 #instruments{z-index:1}
 #notice:not(:empty){z-index:3}
 main section,main.withChart section{top:8px;bottom:8px;left:8px;width:min(360px,95%);max-height:none;z-index:7;background:#0a1d2efc}
@@ -82,12 +95,17 @@ main aside,main.withChart aside{position:absolute;box-sizing:border-box;inset:au
 #plot{grid-area:5/1/6/3;width:100%;height:100%;min-height:0;touch-action:none}
 #stops{grid-area:6/1/7/3;margin:0;min-height:0}
 #stops button{min-height:24px;padding:3px 6px;font-size:11px}
-#range:not(:empty){position:absolute;bottom:100%;left:6px;padding:5px;background:#071e2cfa;max-width:32%;border-radius:5px;font-size:10px}
+#range{display:none}
+/* Keep optional glide status clear of the map attribution and AGL readout. */
+main:has(#range:not(:empty)){--status:32px}
+main:has(#range:not(:empty)) :is(#map,#instruments){bottom:calc(var(--dock) + var(--status))}
+main:has(#range:not(:empty)) aside{bottom:var(--status)}
+#range:not(:empty){display:grid;place-items:center;position:absolute;top:100%;inset-inline:0;height:var(--status);margin:0;padding:0 6px;background:#071e2cfa;text-align:center;font-size:10px}
 footer{font-size:10px;padding:4px 0 calc(4px + env(safe-area-inset-bottom))}
 .focus main{--dock:85px}
 .focus :is(#key,#legRow,#stops,#plot,#stats){display:none}
 .focus main aside{max-width:none;grid-template-rows:auto 24px;grid-template-columns:auto 1fr}
-.focus #alert{grid-area:1/2;justify-self:end}
+.focus main aside #alert{display:flex;align-items:center;justify-content:center;grid-area:1/2;justify-self:end}
 .focus #slider{grid-area:2/1/3/3}
 @media(max-width:1100px){
   header{gap:8px;padding:6px 10px}header #trip{display:none}
@@ -103,9 +121,10 @@ footer{font-size:10px;padding:4px 0 calc(4px + env(safe-area-inset-bottom))}
   #ridge{right:48px}
   #ridge span{font-size:10px}
   #tools button{padding:7px;min-height:38px}
-  .focus #alert{display:none}
-  .focus main aside{grid-template-columns:1fr}
-  .focus #slider{grid-area:2/1}
+  .focus main{--dock:114px}
+  .focus main aside{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto 24px}
+  .focus main aside #alert{grid-area:2/1}
+  .focus #slider{grid-area:3/1}
 }
 @media(max-width:700px){
   header strong,header a{display:none}
@@ -118,22 +137,74 @@ footer{font-size:10px;padding:4px 0 calc(4px + env(safe-area-inset-bottom))}
   #aglBox{padding:4px 8px;bottom:5px}
   #aglBox b{font-size:14px}
   #camera button{font-size:11px;min-height:38px}
-  #range:not(:empty){max-width:30%}
+}
+@media(max-width:370px){
+  #camera{gap:3px}
+  #camera button{padding-inline:2px}
 }
 @media(max-width:700px) and (orientation:portrait){
   main.withChart{--panel:0px}
-  main.withChart #chart:not([hidden]),.focus main.withChart #chart:not([hidden]){width:100%;bottom:var(--dock)}
+  main.withChart #chart:not([hidden]),.focus main.withChart #chart:not([hidden]){width:100%;bottom:calc(var(--dock) + var(--status,0px))}
 }
 @media(max-height:560px) and (orientation:landscape){
   header{display:flex;height:39px;min-height:0;padding:1px max(6px,env(safe-area-inset-left))}
   header strong,header a{display:none}
   main{grid-row:2;--dock:122px}
   #tools button{min-height:32px;padding:5px}
-  main aside,main.withChart aside{grid-template-rows:32px 16px 1fr;grid-template-columns:1fr;gap:1px;padding:3px 10px}
-  #camera button{min-height:30px}
-  #slider{grid-area:2/1}#plot{grid-area:3/1}
-  #key,#legRow,#aglBox{display:none}
-  #alert{position:absolute;bottom:100%;right:0;max-width:65%;font-size:10px}
+  main aside,main.withChart aside{grid-template-rows:32px auto 22px minmax(0,1fr);grid-template-columns:minmax(0,1fr);gap:1px;padding:3px 10px}
+  #camera button{min-height:30px;flex:1;padding:4px 2px;font-size:11px}
+  #alert{grid-area:2/1;max-width:none;font-size:10px;padding:2px 5px}
+  #slider{grid-area:3/1}
+  #plot{grid-area:4/1;display:block}
+  #key,#legRow,#stops,#stats{display:none}
   #altimeter div{display:none}
-  .focus main{--dock:60px}
+  .focus main{--dock:92px}
+  .focus main aside{grid-template-columns:minmax(0,1fr);grid-template-rows:32px auto 22px}
+  .focus main aside #alert{grid-area:2/1}
+  .focus #slider{grid-area:3/1}
 }
+/* Use the visible map size: opening the sectional can halve the HUD width. */
+@container (max-width:700px){
+  #aglBox{left:36px;bottom:6px;transform:none;padding:4px 8px}
+  #aglBox b{font-size:14px}
+  #map:has(.maplibregl-compact-show) + #instruments #aglBox{left:6px;bottom:56px}
+}
+@container (max-width:380px){
+  #altimeter,#ridge{padding:4px 6px}
+  #ridge{max-width:calc(100% - 158px)}
+  #orbitTools button{font-size:10px;padding:3px 5px}
+}
+@container (max-height:250px){
+  #angles,#viewHint{display:none}
+  #viewTools{right:5px;top:5px}
+  #viewTools button{min-height:32px;min-width:32px;padding:1px 5px}
+  #orbitTools{right:42px;bottom:5px;flex-direction:row}
+  #orbitTools button{font-size:11px;padding:3px 6px;min-height:32px}
+  #altimeter,#ridge{top:5px;padding:3px 6px}
+  #aglBox{bottom:5px;padding:3px 6px}
+  #aglBox b{font-size:14px}
+}
+@container (max-height:250px) and (max-width:490px){
+  #orbitTools{flex-direction:column}
+  #orbitTools button{font-size:10px;padding:2px 4px;min-height:28px}
+}
+#volumes{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#layers label:nth-child(1){color:#69bdff}
+#layers label:nth-child(3){color:#b0baff}
+#orbitTools #airMode{color:#bfe5ff}
+@media(max-width:700px){#orbitTools #airMode{font-size:10px;padding:3px 5px}}
+#key:has(#bandInfo:not([hidden])) span{display:none}
+#bandInfo{min-width:0;color:#d8e9fd;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:11px;letter-spacing:0}
+@media(max-width:700px){#key:has(#bandInfo:not([hidden])) #peak{display:none}#bandInfo{font-size:10px}}
+.pin[hidden]{display:none!important}
+#fitAir{margin-left:auto;min-height:20px;padding:2px 7px;font:600 11px system-ui;color:#c7e8ff;flex:none}
+#fitAir[aria-pressed=true]{background:#27567b;border-color:#69bdff}
+#key #peak{margin-left:0}
+@media(max-width:700px){
+  #key:has(#bandInfo:not([hidden])) #fitAir,#key span:nth-child(2){display:none}
+  #fitAir{padding:1px 4px;font-size:10px}
+}
+@media(max-width:350px){#key span{display:none}#key #fitAir{margin-left:0}#key #peak{margin-left:auto}}
+#belowPlan{position:absolute;left:50%;top:calc(50% - 49px);transform:translate(-50%,-100%);white-space:nowrap;border-radius:5px;padding:4px 9px;border:1px solid #ff9a83;background:#621c1afa;color:#ffebe3;font:700 11px system-ui;letter-spacing:.35px}
+@container (max-height:330px){#belowPlan{top:calc(50% - 25px);font-size:9px}}
+#fitAir[hidden]{display:none}

@@ -70,7 +70,8 @@ export function reminders(points,features,prof,lead){
         if(prof.valid){
           const l=prof.altitude(lo),h=prof.altitude(hi)
           const min=v.LOWER_CODE==='MSL'?v.LOWER_VAL:-Infinity,max=v.UPPER_CODE==='MSL'?v.UPPER_VAL:Infinity
-          if(Math.max(l,h)<min||Math.min(l,h)>max)continue
+          const lowest=Math.min(l,h)
+          if(Math.max(l,h)<min||(v.UPPER_DESC==='TNI'?lowest>=max:lowest>max))continue
           const at=val=>lo+(hi-lo)*(val-l)/(h-l)
           const end=h>max?at(max):h<min?at(min):hi
           lo=l>max?at(max):l<min?at(min):lo

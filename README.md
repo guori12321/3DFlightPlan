@@ -2,9 +2,9 @@
 
 **Fly it before you fly it.** [Open the free preview](https://guori12321.github.io/3DFlightPlan/)
 
-Rehearse a US general aviation route in your browser. Orbit the aircraft over streamed terrain, compare the route with an FAA sectional, and scrub through the ground and altitude profile. No installation or sign-in required.
+Rehearse a US general aviation route in your browser. Orbit the aircraft at its simulated altitude. See how the route passes over ridges and under airspace shelves, then compare the same spot on the terrain profile and an FAA sectional. No installation or sign-in required.
 
-![Chase view over the East Bay hills, with a synchronized FAA sectional and terrain profile](docs/screenshots/chase.jpg)
+![East Bay Chase view showing the airborne track, its projection on the hills, Class B and D shelves, the FAA sectional and the route profile](docs/screenshots/chase.jpg)
 
 ### Try a route
 
@@ -15,11 +15,20 @@ Rehearse a US general aviation route in your browser. Orbit the aircraft over st
 
 On high-density displays, repeated slow frames can temporarily reduce 3D render resolution during motion. The map returns to full viewing resolution after half a second at rest. Chart and profile text are unaffected.
 
+### Read the 3D view
+
+- **Aircraft lock:** The mint line follows the modeled altitude in feet MSL. The dashed yellow line follows the ground. A white guide connects the aircraft to a gold ring on the terrain where the separation is visible. The aircraft is an oversized symbol, not a scaled model or an attitude indicator. The AGL readout uses separate elevation samples and may differ from the rendered terrain.
+- **Terrain conflicts:** The viewer does not lift the plan over hills. Red on the airborne track marks a segment with a sample below terrain. Missing terrain appears hatched on the profile with a dashed plan line. If the altitude profile does not fit, **Ground trace only** replaces the airborne view. Free pan and 2D also use a ground marker.
+- **Air · 3D + ground:** Cycle through both layers, **Ground**, **3D** and **Off**. In 2D, toggle ground outlines on or off. Filter Bravo (blue), Charlie (pink) and Delta (periwinkle, dashed outline) separately. A footprint shows lateral extent; it does **not** mean the shelf starts at the surface. Tap inside a footprint to inspect its limits.
+- **Fit airspace:** Expand the profile to include shelf tops. Hover or touch the profile to inspect limits along the route. **Fit terrain** restores terrain detail; the **ABOVE** strip flags shelves whose floors are above the plot.
+
+The 3D overlay is a local cutaway. It can show through terrain, clips distant geometry and hides crowded labels. Zoom in for volumes (map zoom 8 or higher). Only surface or MSL floors with MSL ceilings are modeled. Exclusions are not subtracted. A missing shape or label does not establish that airspace is clear.
+
 ### Rehearse an arrival
 
-Reverse the example, select **31R DW**, then **Top**. Zoom in and scrub toward **Base**. On the sectional, select **Follow** to keep the aircraft in view. The pattern is an illustrative extension of the route, not an ATC instruction.
+Reverse the example, select **31R DW**, then **Top**. Select **Fit airspace** and scrub toward **Base**. On the sectional, select **Follow** to keep the aircraft in view. The pattern is an illustrative extension of the route, not an ATC instruction.
 
-![Top view of a simulated KRHV 31R right downwind, base and final, with the FAA sectional following the aircraft](docs/screenshots/arrival.jpg)
+![Top view of a simulated KRHV 31R right downwind, base and final, with airspace footprints, a full-height shelf profile and the FAA sectional](docs/screenshots/arrival.jpg)
 
 This independent viewer accepts space-separated identifiers, DCT and signed decimal latitude,longitude pairs in the contiguous US. Expand airways, SID/STAR procedures and private waypoints before pasting. Check all fixes: the index is a snapshot; missing or ambiguous IDs require coordinates. No ForeFlight account, live connection or affiliation.
 
@@ -29,8 +38,8 @@ This independent viewer accepts space-separated identifiers, DCT and signed deci
 
 - Open **VFR chart** to compare the 3D ground trace with a synchronized FAA sectional. Tap the route to move the timeline. Fit, Follow, × and reopen are supported. Narrow displays swap between views. Focus reduces controls. Space plays, arrows scrub, M toggles the chart.
 - **Flight plan** adjusts groundspeed, cruise MSL, descent rate and target above field. Examples assume 500 fpm climb. The descent target is over the endpoint or at KRHV downwind, not a prescribed TPA. KRHV arrival defaults to a synthetic 31R right downwind, base and final. Select another runway or Original route. This does not evaluate entry geometry, traffic, ATC, local procedures or runway crossings. Copy excludes synthetic legs. Other runway diagrams use FAA runway endpoints and pattern flags where available.
-- **Bravo, Charlie, Delta** are independent ground overlays. Tap for limits. Intersections use linear legs and a model altitude. Shelf proximity considers 500 ft below B; not a lateral buffer. Briefing points are adjustable reminders, not mandatory call locations. Verify active hours, exclusions, actual boundaries and controlling frequencies. B entry requires clearance; C/D require established two-way communications before entry. See [FAA AIM](https://www.faa.gov/air_traffic/publications/atpubs/aim_html/chap3_section_2.html).
-- **Risk review**: centerline elevation samples approximately every 0.2 NM up to 500 NM; gaps and low margins suppress TOD. Endpoints use a different screening threshold. No corridor or obstacle coverage. The three California case studies are displayed near the route (20 NM); they do not constitute a hazard database. No flags does not mean clear.
+- **Airspace reminders:** Intersections use linear legs and a model altitude. Shelf proximity considers 500 ft below B; not a lateral buffer. Briefing points are adjustable reminders, not mandatory call locations. Verify active hours, exclusions, actual boundaries and controlling frequencies. B entry requires clearance; C/D require established two-way communications before entry. See [FAA AIM](https://www.faa.gov/air_traffic/publications/atpubs/aim_html/chap3_section_2.html).
+- **Risk review**: centerline elevation samples at intervals of 0.1 NM or less on routes up to 500 NM; gaps and low margins suppress TOD. Endpoints use a different screening threshold. No corridor or obstacle coverage. The three California case studies are displayed near the route (20 NM); they do not constitute a hazard database. No flags does not mean clear.
 - **Glide** is a dashed, illustrative C172S sketch: ~9:1, 68 KIAS reference ([example manual §3 p.3-26](https://wayman.edu/files/C172S-G1000-POH.pdf)), adjustable reserve. 72 directions, 0.05 NM steps to 25 NM using coarse zoom-10 terrain. A simple headwind penalty uses 68 kt as an airspeed proxy, no tailwind credit. No allowance for turns, drift, reaction, terrain between samples, obstacles, aircraft condition or landing suitability. Missing rays are omitted. Never use as an engine-out tool.
 - **WX** fetches up to ten route station observations on request. Reports older than 75 min are flagged by this app, not an official validity criterion. Check timestamps, raw reports and current official weather. Cloud bases and vertical visibility are not cloud/fog tops. Use Risk review to import an AWC Zulu ICE GeoJSON file; potential crossings are lateral only, independent of forecast time and altitude. Validate both manually. A manual freezing level is not a forecast. No automatic icing detection.
 

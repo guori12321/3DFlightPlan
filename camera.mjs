@@ -77,6 +77,7 @@ export function controls(map,schedule,reset){
   const handlers=['dragPan','dragRotate','scrollZoom','boxZoom','doubleClickZoom',
     'touchZoomRotate','touchPitch','keyboard']
   let locked=false,moved=false,lastTap=null,ignoreUntil=0
+  let maxZoom=15
   let view=preset('chase'),transition=null,base,origin,span
   const excluded=e=>e.target.closest('button,a,input,select,textarea,.maplibregl-ctrl')
   const xy=e=>[e.clientX,e.clientY]
@@ -92,6 +93,7 @@ export function controls(map,schedule,reset){
   function zoom(factor){
     transition=null
     view=orbit(view,0,0,factor)
+    view.zoom=Math.min(maxZoom,view.zoom)
     anchor()
     schedule()
   }
@@ -122,7 +124,11 @@ export function controls(map,schedule,reset){
     root.classList.add('dragging-view')
     if(pointers.size===1)view=orbit(base,dx,dy)
     else if(span<=8)anchor()
-    else view=orbit(base,0,0,Math.max(8,spread())/span)
+    else {
+      view=orbit(base,0,0,Math.max(8,spread())/span)
+      view.zoom=Math.min(maxZoom,view.zoom)
+      if(view.zoom===maxZoom||view.zoom===8)anchor()
+    }
     schedule()
   },true)
   function release(e){
@@ -162,6 +168,12 @@ export function controls(map,schedule,reset){
       for(const name of handlers)map[name][on?'disable':'enable']()
       root.classList.toggle('orbiting',on)
       clear()
+    },
+    limitZoom(ceiling){
+      maxZoom=clamp(ceiling,8,15)
+      if(view.zoom<=maxZoom)return
+      view={...view,zoom:maxZoom}
+      if(pointers.size)anchor()
     },
     get state(){return view},
     get ignoreClick(){return ignore()},

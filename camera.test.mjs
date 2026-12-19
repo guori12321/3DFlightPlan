@@ -114,3 +114,18 @@ test('Slow motion drops raster cost once and restores full resolution after idle
   await new Promise(resolve=>setTimeout(resolve,550))
   assert.deepEqual(changes,[1,1.6])
 })
+
+test('Reversing zoom at close pattern scale responds on the first click or pinch',()=>{
+  const {cam,send}=harness()
+  cam.limitZoom(12.94)
+  for(let n=0;n<10;n++)cam.zoom(.45)
+  assert.equal(cam.state.zoom,12.94)
+  cam.zoom(-.45)
+  assert.ok(Math.abs(cam.state.zoom-12.49)<1e-6)
+  send('pointerdown',1,0,0)
+  send('pointerdown',2,100,0)
+  send('pointermove',2,300,0)
+  assert.equal(cam.state.zoom,12.94)
+  send('pointermove',2,280,0)
+  assert.ok(cam.state.zoom<12.94)
+})
