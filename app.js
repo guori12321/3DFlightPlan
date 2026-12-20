@@ -1,3 +1,4 @@
+import {setupDispatch} from './dispatch.mjs?v=prep1'
 import {setupLibrary} from './navtools.mjs?v=tools1'
 import {archerDefaults} from './performance.mjs?v=plan1'
 import {setupBrief} from './brief.mjs?v=tools1'
@@ -659,6 +660,7 @@ function refresh(){
     if(chart)refreshChart(true)
   }
   prof=drill?.profile||profile(points,fields,cfg)
+  prep.refresh()
   $('profile').textContent=!prof.valid?'Profile does not fit · adjust altitude, GS or rate.':(prof.goal==null?'No arrival elevation':('Target '+prof.goal+' ft MSL · TOD '+(total-prof.tod).toFixed(1)+' NM to end'))+' · terrain unchecked'
   radio.reset(calls(points,prof,reminders(points,airspace,prof,cfg.lead),db,drill),d)
   scan()
@@ -911,6 +913,7 @@ function toggleChart(open){
   if(!chart){
     chart=L.map('sectional',{minZoom:3,maxZoom:15,zoomSnap:.25})
     overlay=L.layerGroup().addTo(chart)
+    prep.chartReady()
     const tiles=L.tileLayer(vfr+'/tile/{z}/{y}/{x}',{minZoom:7,minNativeZoom:8,maxNativeZoom:12,maxZoom:15,attribution:'FAA AIS',updateWhenIdle:true}).addTo(chart)
     let edition='Edition unverified',missing=false
     const stamp=()=>$('edition').textContent=(chart.getZoom()<7?'Zoom in to level 7 · sketch only':missing?'Some tiles unavailable':edition)+' · verify current charts'
@@ -1423,4 +1426,8 @@ function terrainHUD(pos){
   $('ridge').classList.toggle('warn',diff<500)
 }
 new ResizeObserver(()=>{if(map&&prof){map.resize();updateHUD(true);if(follow&&!flat)schedule()}}).observe($('map'))
+const prep=setupDispatch(load,()=>({map,chart,points,prof,cfg,fields,total,d,fuel,db,aircraftName,time:takeoff(),pause,
+  showMap(){closePane();hideBrief()},
+  jump(at){closePane();hideBrief();follow=true;seek(at)}
+}))
 init().catch(e=>{notice('Preview unavailable. Use a modern WebGL 2 browser.');fail(e)})

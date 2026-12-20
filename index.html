@@ -11,7 +11,8 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
-<script type="module" src="./app.js?v=tools1"></script>
+<link rel="stylesheet" href="./dispatch.css?v=prep1">
+<script type="module" src="./app.js?v=prep1"></script>
 </head>
 <body>
 <header><strong><i>✈</i> 3DFlightPlan</strong><nav id="tools" aria-label="Flight planning">
@@ -139,6 +140,7 @@
 </details>
 
 
+<button id="openPrep" class="prepLink" disabled>Flight prep · wind, W&amp;B, layers ↗</button>
 <small id="draftNotice" hidden>Preview your edited route to update runway choices.</small>
 <div id="routeEnds">
 <strong>Route ends · rehearsal</strong>
@@ -186,6 +188,7 @@
 <small>Reserve uses cruise burn, not a regulatory check. No alternate, delays, leaning or wind correction beyond your GS. Standalone pattern uses 80 kt and includes taxi.</small>
 </details>
 <details id="wxPanel"><summary>Weather · clouds &amp; visibility</summary>
+<button class="prepLink" id="openLayers" disabled>METAR · TAF · radar & notices ↗</button>
 <div id="wxAlong"></div>
 <p>NWS station observations · not forecasts. Heights ft AGL at station. BKN / OVC / VV set ceiling. VV = vertical visibility into obscuration, not fog depth. FG = fog, BR = mist. Fog and cloud tops unknown.</p>
 <div class="row"><input id="station" aria-label="Station ICAO" placeholder="KLVK" maxlength="4"><button id="wxAdd">Check</button></div>
@@ -260,4 +263,11 @@ if(el.textContent==='Loading map…'){const a=document.createElement('a');a.href
 </aside>
 </main>
 <footer>REHEARSAL ONLY · NOT FOR NAVIGATION · SIMULATED PROFILE</footer>
+<button id="radarStatus" hidden></button>
+<dialog id="dispatch" aria-labelledby="prepHeading">
+<div class="dHeader"><div><strong id="prepHeading">Flight prep</strong><span id="prepRoute"></span></div><button id="closePrep">Back to map</button></div>
+<div id="prepNav"></div>
+<div id="prepContent"></div>
+<div class="dWarning">Rehearsal only · active preview, not unsaved edits · verify POH, weather &amp; FAA notices</div>
+</dialog>
 </body></html>
