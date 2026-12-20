@@ -6,20 +6,20 @@
 <meta name="referrer" content="strict-origin">
 <title>3DFlightPlan · Fly it before you fly it</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.css">
-<link rel="stylesheet" href="./style.css">
-<link rel="stylesheet" href="./flight.css?v=tools1">
+<link rel="stylesheet" href="./style.css?v=arch1">
+<link rel="stylesheet" href="./flight.css?v=arch1">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
-<link rel="stylesheet" href="./dispatch.css?v=prep1">
-<script type="module" src="./app.js?v=prep1"></script>
+<link rel="stylesheet" href="./dispatch.css?v=arch1">
+<script type="module" src="./app.js?v=arch1"></script>
 </head>
 <body>
 <header><strong><i>✈</i> 3DFlightPlan</strong><nav id="tools" aria-label="Flight planning">
-<button id="toggle" aria-expanded="true" aria-controls="flightPanel">Flight plan</button>
+<button id="toggle" aria-label="Flight plan" aria-expanded="true" aria-controls="flightPanel">Flight plan</button>
 <button id="openBrief" aria-controls="tripBrief" aria-expanded="false" title="Navlog, nearby airports, winds, frequencies and videos">Brief</button>
 <button id="patterns" aria-label="Traffic pattern">Pattern</button>
-<button id="wx" aria-label="Weather">WX</button>
+<button id="wx" aria-label="Weather" title="Forecast, METAR, TAF and radar" aria-haspopup="dialog" disabled>WX</button>
 <button id="backRoute" hidden>Exit pattern</button>
 </nav><span id="trip"></span><a href="https://github.com/guori12321/3DFlightPlan">GitHub ↗</a><nav id="views" aria-label="View panels">
 <button id="compact" aria-label="Compact controls" aria-pressed="false">Focus</button>
@@ -64,20 +64,20 @@
 <div id="tripBrief" role="region" aria-label="Route briefing" hidden>
 <div class="briefHead">
 <div class="paneTitle"><b>Route briefing</b><button id="closeBrief" class="hidePanel">Hide brief</button></div>
-<div class="row"><button data-view="dest">Airport</button><button data-view="com">Frequencies</button><button data-view="clips">Videos</button><button data-view="log">Navlog</button><button data-view="near">Nearby</button><button data-view="wind">Wind</button></div>
+<div class="row"><button data-view="dest">Airport</button><button data-view="com">Frequencies</button><button data-view="clips">Videos</button><button data-view="log">Navlog</button><button data-view="near" title="Airport details and comparisons">Nearby</button><button data-view="wind" title="Runway wind components">RWY wind</button></div>
 <small>FAA snapshot · 26 Nov – 24 Dec 2026 · not live<br>Rehearsal only · verify current charts &amp; NOTAMs</small>
 </div>
 <div id="briefBody"></div></div>
 <section id="flightPanel">
-<div class="paneTitle"><b>Flight plan</b><button class="hidePanel" id="hidePlan">Hide plan</button></div>
+<div class="paneTitle"><b>Flight plan</b><button id="openPrep" class="prepLink" title="Performance, fuel, weather and layers" aria-haspopup="dialog" disabled>Flight prep</button><button class="hidePanel" id="hidePlan">Hide plan</button></div>
 <details id="aircraft"><summary>Aircraft · <span id="airLabel">C172S example</span></summary>
 <p id="airDesc">C172S · Vy table · 9:1 at 68 KIAS · 110 kt cruise GS · 9 / 7 GPH cruise / descent.</p>
 <small>Examples only. Check the aircraft POH, weight and conditions.</small>
 <div class="row"><button type="button" id="use172">C172S</button><button type="button" id="usePA">PA-28 Archer II</button></div>
-<details><summary>Custom aircraft</summary><button type="button" id="useCustom">Apply my aircraft</button>
+<details><summary>Custom aircraft</summary>
 <label>Aircraft name<input id="airNameInput" maxlength="16" placeholder="My airplane"></label>
 <div class="grid" id="airInputs"></div>
-<small id="airNote">Fill all aircraft fields before applying. Custom settings last for this tab session only.</small></details></details>
+<button type="button" id="useCustom">Apply my aircraft</button><small id="airNote">Fill all aircraft fields before applying. Custom settings last for this tab session only.</small></details></details>
 <div class="row" id="planModes">
 <button id="ownRoute" aria-pressed="true">My route</button><button id="twoFields" aria-pressed="false">Two airports</button></div>
 <form id="plan">
@@ -140,7 +140,6 @@
 </details>
 
 
-<button id="openPrep" class="prepLink" disabled>Flight prep · wind, W&amp;B, layers ↗</button>
 <small id="draftNotice" hidden>Preview your edited route to update runway choices.</small>
 <div id="routeEnds">
 <strong>Route ends · rehearsal</strong>
@@ -186,16 +185,6 @@
 </div>
 <output id="fuelDetails"></output>
 <small>Reserve uses cruise burn, not a regulatory check. No alternate, delays, leaning or wind correction beyond your GS. Standalone pattern uses 80 kt and includes taxi.</small>
-</details>
-<details id="wxPanel"><summary>Weather · clouds &amp; visibility</summary>
-<button class="prepLink" id="openLayers" disabled>METAR · TAF · radar & notices ↗</button>
-<div id="wxAlong"></div>
-<p>NWS station observations · not forecasts. Heights ft AGL at station. BKN / OVC / VV set ceiling. VV = vertical visibility into obscuration, not fog depth. FG = fog, BR = mist. Fog and cloud tops unknown.</p>
-<div class="row"><input id="station" aria-label="Station ICAO" placeholder="KLVK" maxlength="4"><button id="wxAdd">Check</button></div>
-<button id="wxFetch">Load route METARs</button>
-<small>On request only. Sends selected station IDs to weather.gov, not your whole flight plan. Reports &gt;75 min old marked stale.</small>
-<div id="weather"></div>
-<a href="https://aviationweather.gov/gfa/?tab=clouds" target="_blank" rel="noopener">Check AWC cloud guidance ↗</a>
 </details>
 <details id="riskPanel"><summary>Risk review · <span id="riskCount">loading</span></summary>
 <div id="riskList"></div>
@@ -267,6 +256,7 @@ if(el.textContent==='Loading map…'){const a=document.createElement('a');a.href
 <dialog id="dispatch" aria-labelledby="prepHeading">
 <div class="dHeader"><div><strong id="prepHeading">Flight prep</strong><span id="prepRoute"></span></div><button id="closePrep">Back to map</button></div>
 <div id="prepNav"></div>
+<div id="wxAlong" hidden></div>
 <div id="prepContent"></div>
 <div class="dWarning">Rehearsal only · active preview, not unsaved edits · verify POH, weather &amp; FAA notices</div>
 </dialog>

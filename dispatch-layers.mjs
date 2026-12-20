@@ -84,10 +84,13 @@ async function taf(id){
   return {productText,issuanceTime}
 }
 export async function station(id){
-  if(!/^K[A-Z]{3}$/.test(id))throw Error('Use a continental US station, e.g. KSJC.')
+  if(!/^K[A-Z0-9]{3}$/.test(id))throw Error('Use a continental US station, e.g. KSJC.')
   const [report,forecast]=await Promise.allSettled([json(nws+'stations/'+id+'/observations/latest'),taf(id)])
   const obs=report.value?.properties,t=forecast.value
+  return {id,obs,t,title:reportTitle({id,obs,t})}
+}
+export function reportTitle({id,obs,t}){
   const wx=obs&&decode(obs)
-  return {id,obs,t,title:id+' · '+(wx?(wx.stale?'STALE · ':'')+wx.stamp+'\n'+(wx.raw||wx.text):'METAR unavailable')+
-    '\n\n'+(t?'TAF issued '+t.issuanceTime+' · verify validity\n'+t.productText:'TAF unavailable · try a nearby reporting airport')}
+  return id+' · '+(wx?(wx.stale?'STALE · ':'')+wx.stamp+'\n'+wx.title+' · '+wx.text+'\n'+(wx.raw||'Raw METAR unavailable'):'METAR unavailable')+
+    '\n\n'+(t?'TAF issued '+t.issuanceTime+' · verify validity\n'+t.productText:'TAF unavailable · try a nearby reporting airport')
 }

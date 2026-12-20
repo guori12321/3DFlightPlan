@@ -467,3 +467,29 @@ main .paneTitle button.hidePanel:hover{border-color:#7496a9;background:#214054;c
   .paperLog tr{break-inside:avoid}
   .paperLog:after{display:table-caption;content:"3DFlightPlan • Rehearsal only — NOT FOR NAVIGATION";font-weight:bold}
 }
+/* A wide screen can reserve its left column instead of covering playback,
+   map attribution and airspace readouts with the plan or briefing sheet. */
+@media screen and (min-width:1101px){
+  main:has(#flightPanel:not([hidden])){--sheet:376px}
+  main:has(#tripBrief:not([hidden])){--sheet:396px}
+  main:has(:is(#flightPanel,#tripBrief):not([hidden])) :is(#map,#instruments,aside){left:var(--sheet)}
+}
+@media screen and (min-width:1101px) and (max-width:1720px){
+  main.withChart:has(:is(#flightPanel,#tripBrief):not([hidden])) aside{
+    grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto 19px auto minmax(0,1fr);gap:2px;padding-inline:9px;
+    #camera{grid-area:1/1}
+    #camera button{flex:1;padding:5px}
+    #legRow{grid-area:2/1}
+    #alert{grid-area:3/1;max-width:none}
+    #slider{grid-area:4/1}
+    #key{grid-area:5/1;gap:6px}
+    #plot{grid-area:6/1}
+    #stops,#stats,#key span:nth-child(n+3){display:none}
+  }
+  .focus main.withChart:has(:is(#flightPanel,#tripBrief):not([hidden])) aside{
+    grid-template-rows:auto auto 20px;
+    #alert{grid-area:2/1}
+    #slider{grid-area:3/1}
+  }
+  .focus main.withChart:has(:is(#flightPanel,#tripBrief):not([hidden])){--dock:105px}
+}

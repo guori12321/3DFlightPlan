@@ -1,8 +1,9 @@
+import {archerRunway} from './archer-runway.mjs?v=arch1'
 import {navlog,nearby} from './navtools.mjs?v=tools1'
 import {fuelPlan} from './fuel.mjs?v=plan1'
 import {locationAt,offset} from './model.mjs?v=plan1'
 import {windTriangle,windAt,levels,balance,customLimits,limits172,atmosphere,short172,daylight,darkness,diversion,notices} from './planning.mjs?v=prep1'
-import {overlays,json,station} from './dispatch-layers.mjs?v=prep1'
+import {overlays,json,station,reportTitle} from './dispatch-layers.mjs?v=arch1'
 
 const $=id=>document.getElementById(id),finite=Number.isFinite
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -16,7 +17,7 @@ const metrics=(...pairs)=>'<div class="dStats">'+pairs.map(([name,val,bad])=>`<d
 const table=(labels,rows)=>'<div class="dTable"><table><thead><tr>'+labels.split('|').map(l=>'<th>'+l+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'
 const warn=text=>'<p class="bad">'+esc(text)+'</p>'
 const poh='<a href="https://calaero.edu/wp-content/uploads/2023/05/Cessna_172SP_NavIII_POH_opt.pdf#page=169" target="_blank" rel="noopener">172S POH ↗</a>'
-const tabs=['Winds','Balance','Runway','Notices','Daylight','Divert','Weather']
+const tabs=['Aloft','Balance','Runway','Notices','Daylight','Divert fuel','Weather']
 export function setupDispatch(load,state){
   const layers=overlays(state),modal=$('dispatch'),body=$('prepContent')
   let tab=0,token=0,airportData,aircraft,cache={},items=[],reports=[],radar=false,wx=true,shown=true
@@ -26,7 +27,9 @@ export function setupDispatch(load,state){
   function remember(){
     for(const el of body.querySelectorAll('input[type=number],input[type=text],select,textarea'))if(el.id!=='dFuel'&&el.id!=='dAt')cache[el.id]=el.value
   }
+  const along=$('wxAlong')
   function show(i){
+    if(modal.open&&i===tab)return
     const s=state()
     if(!s.total)return
     s.pause()
@@ -36,6 +39,7 @@ export function setupDispatch(load,state){
     tabs.forEach((_,j)=>$('prep'+j).setAttribute('aria-pressed',String(i===j)))
     $('prepRoute').textContent=s.points[0].id+' → '+s.points.at(-1).id+'  /  '+n(s.total,1)+' NM  /  '+s.aircraftName
     const seq=++token
+    if(body.contains(along)){along.hidden=true;modal.append(along)}
     body.replaceChildren()
     view[i](s,()=>seq===token&&modal.open)
     body.scrollTop=0
@@ -49,7 +53,7 @@ export function setupDispatch(load,state){
   modal.onkeydown=e=>e.stopPropagation()
   modal.onclose=()=>{remember();token++}
   $('openPrep').onclick=()=>show(tab)
-  $('openLayers').onclick=$('radarStatus').onclick=()=>show(6)
+  $('wx').onclick=$('radarStatus').onclick=()=>show(6)
   $('closePrep').onclick=()=>{modal.close();state().showMap()}
   const trip=s=>fuelPlan(s.prof,s.total,s.cfg.gs,s.fuel)
   const clock=s=>finite(s.time)?s.time:Date.now()
@@ -71,7 +75,7 @@ export function setupDispatch(load,state){
     render(`<h3>Cruise wind triangle · ${n(s.cfg.alt)} ft MSL</h3>
     <p>${timeNote(s)} · ${stamp(time)}. Replace the TAS placeholder. Manual wind applies to all cruise legs.</p>
     ${grid(field('dTas','Cruise TAS · kt',s.cfg.gs,1,500),field('dFrom','Wind from · °T',0,0,360),field('dWind','Speed · kt',0,0,300))}
-    <div class="dActions"><button id="dFetch">Fetch winds aloft</button><button id="dManual">Use manual wind</button><button id="applyWind" disabled>Apply cruise GS</button></div>
+    <div class="dActions"><button id="dFetch">Fetch winds aloft</button><button id="dManual" disabled>Use manual wind</button><button id="applyWind" disabled>Apply cruise GS</button></div>
     <p>Apply replaces cruise GS and clears timed forecasts. Climb and descent unchanged.</p>
     <p>On request: up to 8 rounded cruise positions to <a href="https://open-meteo.com/en/docs" target="_blank" rel="noopener">Open-Meteo ↗</a> · CC BY 4.0. Nearest pressure level within 2,000 ft and hour within 30 min of planned midpoint ETA.</p>
     <div id="windSource"></div><div id="dOut"></div>`)
@@ -96,13 +100,14 @@ export function setupDispatch(load,state){
         modal.close();$('gs').value=n(gs);$('gs').dispatchEvent(new Event('change',{bubbles:true}))
       }
     }
-    function manual(){job++;data=null;$('windSource').textContent='Manual scenario';calc()}
+    function manual(){job++;data=null;$('dManual').disabled=true;$('windSource').textContent='Manual scenario';calc()}
     $('dManual').onclick=manual
     body.oninput=e=>e.target.id==='dTas'&&data?calc():manual()
     manual()
     $('dFetch').onclick=async()=>{
       const id=++job
       data=null
+      $('dManual').disabled=false
       $('applyWind').disabled=true
       $('applyWind').textContent='Apply cruise GS'
       $('windSource').textContent='Requesting forecast…';$('dOut').replaceChildren()
@@ -128,7 +133,7 @@ export function setupDispatch(load,state){
   }
 
   function weights(s){
-    const example=aircraft==='C172S example'
+    const example=s.preset==='172'
     const labels=['Basic empty','Front seats','Rear seats','Baggage A','Baggage B']
     render('<h3>Weight & balance · lb / in</h3><p>Enter aircraft records and actual arms from a common datum. Combine occupants only at the same arm. Starting fuel updates the main Fuel panel.</p>'+
       grid(startFuel(s),field('dDensity','Fuel · lb/gal',6,1,12),field('dArm','Fuel arm · in','',-999))+
@@ -164,29 +169,53 @@ export function setupDispatch(load,state){
   }
 
   function runway(s){
-    const example=aircraft==='C172S example'
+    const example=s.preset==='172',archer=s.preset==='archer'
     const ends=[s.points[0],s.points.at(-1)]
-    render('<h3>Runway performance · ft</h3><p>Approximate pressure and density altitude. Replace example pressure and temperature with field conditions. Enter verified available distances, not physical runway length.</p>'+
-      ends.map(({id},i)=>'<h4>'+esc(id)+(i?' · Landing':' · Takeoff')+'</h4>'+
-      grid(field('elev'+i,'Elevation ft',s.fields[id],-1500),field('setting'+i,'Altimeter inHg',29.92,25,35),field('oat'+i,'OAT °C',15,-90,65),field('len'+i,'Available ft'))+
-      (example?'':grid(field('roll'+i,'POH roll ft'),field('total'+i,'POH over 50 ft'))) +
-      '<div id="rOut'+i+'"></div>').join('')+
-      field('dMargin','Extra distance buffer % · your choice',0,0,500)+
+    const source='https://www.squadron2.com/wp-content/uploads/2025/03/PA-28-181-Archer-II-POH-.pdf'
+    const link=(page,label)=>'<a href="'+source+'#page='+page+'" target="_blank" rel="noopener">'+label+' ↗</a>'
+    const mode=archer?'<label>Distance source<select id="dSource"><option value="chart">Archer II · VB-760 curves</option><option value="manual">My corrected POH distances</option></select></label>':''
+    const notes=archer?'<div id="archerNotes"><p>Approximate chart readings · not tail-specific. Dry, paved, level. Enter each gross weight separately; defaults are 2,550 lb, not linked to Balance.</p>'+
+      '<p>PA 0–4,000 ft · 50–80°F (10–26.66°C) · 2,050–2,550 lb · 0–15 kt headwind only. Some combinations fall off the plot. Rounded up to 25 ft.</p></div>':''
+    function end({id},i){
+      const conditions=i?'40° flaps · power off · 76 mph IAS · full stall touchdown · maximum braking.':'Full throttle before brake release.'
+      return '<div class="runEnd"><h4>'+esc(id)+(i?' · Landing':' · Takeoff')+'</h4>'+
+        grid(field('elev'+i,'Elevation ft',s.fields[id],-1500),field('setting'+i,'Altimeter inHg',29.92,25,35),field('oat'+i,'OAT °C',15,-90,65),field('len'+i,'Available ft'))+
+        (archer?'<div id="curve'+i+'">'+grid(field('gross'+i,'Gross lb',2550,2050,2550),field('hw'+i,'Headwind kt',0,0,15),
+          i?'':'<label>Takeoff flaps<select id="dFlaps"><option value="0">Up · 0°</option><option value="25">25°</option></select></label>')+
+          '<p>'+conditions+' <span id="fig'+i+'"></span></p></div>':'')+
+        (example?'':'<div id="manual'+i+'">'+grid(field('roll'+i,'POH roll ft'),field('total'+i,'POH over 50 ft'))+'</div>')+
+        '<div id="rOut'+i+'" aria-live="polite"></div></div>'
+    }
+    render('<h3>Runway performance · ft</h3>'+grid(mode,field('dMargin','Extra distance buffer %',0,0,500))+notes+
+      '<p>Replace example pressure and OAT. Enter verified available feet, not physical runway length.</p>'+
+      ends.map(end).join('')+
       (example?'<p>'+poh+' · pp 5-15, 5-24 · interpolated fixed 2,550 lb short field, 10° takeoff / full flap landing, dry level pavement, zero wind. Not adjusted for Balance inputs. PA 0–8,000 ft, 0–40°C only.</p>':
-      '<p>Use your POH distances already corrected for the conditions above, aircraft weight, wind and surface. Re-enter after any change.</p>'))
+      '<p id="manualNote">Use your POH distances already corrected for actual weight, conditions, wind and surface. Re-enter after any change.</p>'))
     function calc(){
+      const curves=archer&&$('dSource').value==='chart'
+      if(archer){
+        $('archerNotes').hidden=!curves
+        $('manualNote').hidden=curves
+      }
       for(const i of [0,1]){
         const oat=num('oat'+i),a=atmosphere(num('elev'+i),num('setting'+i),oat)
-        const values=example?short172(a?.pa,oat,i):[num('roll'+i),num('total'+i)]
+        const flap=archer?(i?40:num('dFlaps')):null
+        if(archer){
+          $('curve'+i).hidden=!curves
+          $('manual'+i).hidden=curves
+          $('fig'+i).innerHTML=i?link(88,'Fig 5-29 / 30'):flap===25?link(76,'Fig 5-7 / 8'):link(74,'Fig 5-5 / 6')
+        }
+        const values=example?short172(a?.pa,oat,i):curves?archerRunway(a?.pa,oat,num('gross'+i),num('hw'+i),flap):[num('roll'+i),num('total'+i)]
         const available=num('len'+i),buffer=num('dMargin')
         const valid=a&&values&&values[0]>0&&values[1]>=values[0]
         const adjusted=valid?Math.ceil(values[1]*(100+buffer)/100):NaN
+        const missing=curves?'Outside digitized curves. Check weight, headwind, PA and OAT or use manual POH distances.':example?'Outside table · no extrapolation':'Enter corrected distances.'
         $('rOut'+i).innerHTML=metrics(['PA',n(a?.pa)],['DA',n(a?.da)],['Roll',valid?n(values[0]):'—'],['Over 50 ft',valid?n(values[1]):'—'],['Buffered',n(adjusted)],['Remaining',signed(available-adjusted),available<adjusted])+
-          (!a?warn('Check pressure, temperature and elevation.'):!valid?warn(example?'Outside table · no extrapolation':'Enter corrected distances.'):!finite(adjusted)?warn('Check buffer.'):!finite(available)?'Available distance not checked.':'')
+          (!a?warn('Check pressure, temperature and elevation.'):!valid?warn(missing):!finite(adjusted)?warn('Check buffer.'):!finite(available)?'Available distance not checked.':available<adjusted?warn('Buffered distance exceeds available runway. Verify the actual POH.'):'')
       }
     }
     body.oninput=e=>{
-      if(!example&&/^(oat|setting|elev)/.test(e.target.id)){
+      if(!example&&/^(oat|setting|elev|gross|hw)/.test(e.target.id)){
         const i=e.target.id.at(-1);$('roll'+i).value=$('total'+i).value=''
       }
       calc()
@@ -296,14 +325,16 @@ export function setupDispatch(load,state){
     <label><input id="dRadar" type="checkbox" ${radar?'checked':''}> IEM NEXRAD · both maps</label>
     <p>Requests map tiles from Iowa State. Latest mosaic on load, not a forecast. Age unknown, delayed or missing coverage. Toggle off/on to request again. Never use for storm avoidance.</p>
     <h4>Station reports · METAR + TAF</h4>
-    <p>Request up to six K-prefixed ICAO IDs from NWS. Latest reports, not matched to ETA. TAF not issued at every station. Verify issue and valid times.</p>
-    <label>US stations<input type="text" id="dIcao" maxlength="42" placeholder="KSJC KLVK" value="${esc([...new Set(s.points.map(p=>p.id).filter(id=>/^K[A-Z]{3}$/.test(id)))].slice(0,6).join(' '))}"></label>
-    <div class="dActions"><button id="dRequest">Load reports</button><button id="dReset">Clear reports</button></div>
+    <p>Request up to ten K-prefixed station IDs from NWS. Latest reports, not matched to ETA. TAF not issued at every station. Verify issue and valid times.</p>
+    <label>US stations<input type="text" id="dIcao" maxlength="64" placeholder="KSJC KLVK" value="${esc([...new Set(s.points.map(p=>p.id).filter(id=>/^K[A-Z0-9]{3}$/.test(id)&&Object.hasOwn(s.fields,id)))].slice(0,10).join(' '))}"></label>
+    <div class="dActions"><button id="dRequest">Load METAR + TAF</button><button id="dReset">Clear reports</button></div>
     <label><input id="dWx" type="checkbox" ${wx?'checked':''}> Cyan station pins · tap to read</label>
+    <p>Cloud bases ft AGL. VV = vertical visibility, not fog depth. Reports over 75 min marked stale. <a href="https://aviationweather.gov/gfa/?tab=clouds" target="_blank" rel="noopener">AWC cloud guidance ↗</a></p>
     <div id="dOut" role="status"></div>`)
+    body.prepend(along);along.hidden=false
     let job=0
     function paint(){
-      layers.update('wx',wx?reports.filter(r=>r.pos&&(r.obs||r.t)):[])
+      updateReports()
       $('dOut').innerHTML=reports.map(r=>'<pre>'+esc(r.title)+(r.pos?'':'\nNo unique map position')+'</pre>').join('')
     }
     $('dRadar').onchange=e=>{radar=e.target.checked;layers.setRadar(radar)}
@@ -311,7 +342,7 @@ export function setupDispatch(load,state){
     $('dReset').onclick=()=>{job++;reports=[];paint()}
     $('dRequest').onclick=async()=>{
       const ids=[...new Set($('dIcao').value.trim().toUpperCase().split(/[ ,]+/))]
-      if(ids.length>6||ids.some(id=>!/^K[A-Z]{3}$/.test(id))){$('dOut').innerHTML=warn('Enter 1–6 station IDs, e.g. KSJC KLVK.');return}
+      if(ids.length>10||ids.some(id=>!/^K[A-Z0-9]{3}$/.test(id))){job++;reports=[];paint();$('dOut').innerHTML=warn('Enter 1–10 station IDs, e.g. KSJC KLVK.');return}
       const ticket=++job;reports=[];paint();$('dOut').textContent='Checking NWS…'
       const result=await Promise.all(ids.map(station))
       if(!current()||job!==ticket)return
@@ -319,11 +350,25 @@ export function setupDispatch(load,state){
     }
     paint()
   }
-  return {chartReady:layers.chartReady,refresh(){
-    $('openPrep').disabled=$('openLayers').disabled=false
+  function updateReports(){
+    for(const r of reports)r.title=reportTitle(r)
+    layers.update('wx',wx?reports.filter(r=>r.pos&&(r.obs||r.t)):[])
+  }
+  setInterval(()=>{
+    if(!reports.length)return
+    updateReports()
+    if(modal.open&&tab===6){
+      const list=body.querySelectorAll('pre')
+      reports.forEach((r,i)=>{if(list[i])list[i].textContent=r.title+(r.pos?'':'\nNo unique map position')})
+    }
+  },60000)
+  return {chartReady:layers.chartReady,resetWeather(){
+    reports=[];updateReports()
+  },refresh(){
+    $('openPrep').disabled=$('wx').disabled=false
     layers.update('divert',[])
     if(aircraft!==state().aircraftName)cache={}
-    else for(const key of Object.keys(cache))if(/^(elev|setting|oat|len|roll|total|dIcao|dDivGs)/.test(key))delete cache[key]
+    else for(const key of Object.keys(cache))if(/^(elev|setting|oat|len|roll|total|hw|gross|dIcao|dDivGs)/.test(key))delete cache[key]
     if(modal.open)modal.close()
   }}
 }

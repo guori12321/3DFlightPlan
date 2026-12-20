@@ -1,4 +1,4 @@
-.prepLink{display:block;width:100%;margin:10px 0;background:#143e45;border-color:#3e8f86;color:#9ef9e3;white-space:normal}
+.paneTitle .prepLink{flex:none;margin-left:auto;font-size:13px;padding:7px 10px;background:#143e45;border-color:#3e8f86;color:#9ef9e3;white-space:normal}
 #dispatch{padding:0;background:#0a1d2e;color:#edf6fe;border:1px solid #47667d;border-radius:18px;width:min(775px,96vw);max-width:96vw;max-height:92dvh;font:14px/1.45 system-ui;box-shadow:0 10px 55px #0008}
 #dispatch[open]{display:flex;flex-direction:column}
 #dispatch::backdrop{background:#030e1b87}
@@ -16,6 +16,21 @@
 #prepRoute{display:block;color:#9cc1db;font-variant-numeric:tabular-nums}
 #prepNav{padding:8px 20px;border-bottom:1px solid #365268;overflow-x:auto;flex-shrink:0}
 #prepNav button{flex:1 0 auto}
+#dispatch #prepNav button{padding-inline:8px}
+#dispatch select{display:block;width:100%;padding:7px;margin-top:4px;font:15px system-ui}
+#dispatch .runEnd{padding:0 0 10px;border-top:1px solid #335369}
+#dispatch .runEnd h4{font-size:17px;margin-top:10px;color:#8ce6d8}
+#dispatch .runEnd .dStats{grid-template-columns:repeat(6,minmax(0,1fr))}
+#dispatch .runEnd .dStats>div{padding:8px}
+#dispatch .runEnd .dStats b{font-size:16px}
+#dispatch #wxAlong:not(:empty){border-bottom:1px solid #42647d;padding:8px 0}
+#dispatch #wxAlong button{display:block}
+#dispatch .runEnd .dGrid{margin:6px 0}
+@media(max-width:410px){
+  .paneTitle .prepLink{font-size:12px;padding:6px}
+  #flightPanel .paneTitle{gap:3px}
+  #flightPanel .paneTitle b{font-size:15px}
+}
 #prepNav button[aria-pressed=true]{color:#092534;background:#75e5ce;border-color:#75e5ce}
 #prepContent{padding:8px 20px 15px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
 .dWarning{border-top:1px solid #365268;color:#ffcf92;font-size:12px;padding:10px 20px}
@@ -40,7 +55,12 @@
 #dispatch pre{background:#142f43;padding:12px;border-radius:8px}
 .dispatchPopup{color:#152a3a}
 #radarStatus:not([hidden]){display:block;position:fixed;top:60px;left:50%;transform:translateX(-50%);color:#ffdfab;background:#0b182b;z-index:8;font-size:12px;white-space:normal}
-@media(max-width:700px){
+@media(max-width:730px){
+  #dispatch .runEnd .dStats{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #dispatch #prepNav button{padding-inline:1px}
+  #dispatch select{font-size:16px}
+  #dispatch .dActions button{padding-inline:3px;font-size:12px}
+  #dispatch .runEnd .dStats b{font-size:14px}
   #dispatch{font-size:13px;max-height:96dvh}
   #dispatch :is(.dHeader,#prepNav,#prepContent,.dWarning){padding:8px 10px}
   #dispatch button{min-height:40px;padding:6px 9px}
@@ -53,3 +73,9 @@
   #prepRoute{font-size:11px}
 }
 @media(max-height:520px){#dispatch[open]{display:block;overflow:auto}#prepContent{overflow:visible}}
+#radarStatus[hidden],#dispatch [hidden]{display:none!important}
+@media(max-width:540px){
+  #dispatch .dGrid:has(#dSource){grid-template-columns:minmax(0,1fr)}
+  #dispatch .runEnd label:has(#dFlaps){grid-column:1/-1}
+  #dispatch .dGrid>*{min-width:0}
+}

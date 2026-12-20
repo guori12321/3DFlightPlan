@@ -1,4 +1,4 @@
-import {setupDispatch} from './dispatch.mjs?v=prep1'
+import {setupDispatch} from './dispatch.mjs?v=arch1'
 import {setupLibrary} from './navtools.mjs?v=tools1'
 import {archerDefaults} from './performance.mjs?v=plan1'
 import {setupBrief} from './brief.mjs?v=tools1'
@@ -308,7 +308,7 @@ function preview(practice=null){
     $('editRoute').hidden=!!drill
     $('backRoute').hidden=!drill
     document.body.classList.toggle('practice',!!drill)
-    resetWX()
+    prep.resetWeather()
     pause()
     clearTimeout(airspaceTimer)
     airspacePopup?.remove()
@@ -755,7 +755,7 @@ function paintRing(arcs,path){
   if(closed)L.polygon(path.map(latlon),style).addTo(glideLayer)
   else for(const arc of arcs)L.polyline(arc.geometry.coordinates.map(latlon),style).addTo(glideLayer)
 }
-let aircraftName='C172S example'
+let preset='172',aircraftName='C172S example'
 const aircraftFields=['ratio','glideSpeed','climbRate','climbGS','gs','descentGS','patternGS','fpm','climbBurn','cruiseBurn','descentBurn','taxi']
 for(const id of aircraftFields){
   const el=$(id),input=el.cloneNode(false),label=document.createElement('label')
@@ -776,6 +776,7 @@ for(const key of ['use172','usePA','useCustom'])$(key).onclick=()=>{
     'C172S · Vy table · 9:1 at 68 KIAS · 110 kt cruise GS · 9 / 7 GPH cruise / descent.'
   $('hot').value=$('tailwind').value=0
   climbUI()
+  preset=custom?'custom':pa?'archer':'172'
   aircraftName=custom?($('airNameInput').value.trim()||'Custom')+' · demo':pa?'PA-28-181 Archer II':'C172S example'
   $('airLabel').textContent=aircraftName
   $('usable').value=''
@@ -1084,7 +1085,6 @@ $('iceFile').onchange=async e=>{
   }catch(err){$('iceStatus').textContent='Not loaded: '+err.message}
   if(total)publishRisks()
 }
-import {decode} from './weather.mjs'
 let compareJob=0
 function clearComparison(){
   compareJob++
@@ -1143,7 +1143,7 @@ function useTimed(row,t){
   for(const m of timedMarks){
     const button=node('button',m.at.toFixed(1)+' NM · '+m.detail)
     button.className='forecast severity'+m.level
-    button.onclick=()=>{pause();closePane();follow=true;seek(m.at)}
+    button.onclick=()=>{$('dispatch').close();pause();closePane();follow=true;seek(m.at)}
     panel.append(button)
     if(!m.level)continue
     const pin=marker('pin wxMarker severity'+m.level,'WX · '+m.summary,m.pos,{offset:[0,-29]})
@@ -1316,66 +1316,6 @@ $('plan').onsubmit=async e=>{
   }catch(e){if(active())results.textContent=e.message}
   finally{if(active())$('compare').disabled=false}
 }
-const reports=new Map()
-let wxJob=0
-function resetWX(){
-  wxJob++
-  for(const r of reports.values())r.pin?.remove()
-  reports.clear()
-  $('weather').replaceChildren()
-}
-$('wx').onclick=()=>{
-  if(document.querySelector('section').hidden)$('toggle').click()
-  $('wxPanel').open=true
-  $('wxPanel').scrollIntoView({block:'start'})
-}
-function paintWX(){
-  $('weather').replaceChildren()
-  for(const [id,r] of reports){
-    r.pin?.remove()
-    const article=document.createElement('article')
-    $('weather').append(article)
-    if(!r.obs){article.textContent=id+' · '+r.info;continue}
-    const wx=decode(r.obs)
-    const heading=document.createElement('b')
-    heading.textContent=id+' · '+wx.stamp+(wx.stale?' · STALE':'')
-    if(wx.stale)heading.className='stale'
-    const info=document.createElement('div')
-    info.textContent=wx.title+' · '+wx.text
-    const raw=document.createElement('code');raw.textContent=wx.raw||'NWS observation · raw METAR unavailable'
-    article.append(heading,info,raw)
-    if(!wx.stale&&db[id]?.length===1){
-      r.pin=marker('pin wxMarker',id+' · '+wx.title,db[id][0],{offset:[0,-46]})
-      r.pin.getElement().onclick=()=>{$('wx').click();article.scrollIntoView({block:'nearest'})}
-    }
-  }
-}
-async function loadWX(ids){
-  const job=++wxJob
-  if(!ids.length){$('weather').textContent='No ICAO stations identified. Enter a four-letter ID.';return}
-  for(const id of ids){
-    reports.get(id)?.pin?.remove()
-    reports.set(id,{info:'Loading…'})
-  }
-  paintWX()
-  for(const id of ids){
-    if(job!==wxJob)return
-    try{
-      const res=await fetch('https://api.weather.gov/stations/'+id+'/observations/latest',{signal:AbortSignal.timeout(10000)})
-      if(!res.ok)throw Error()
-      const obs=(await res.json()).properties
-      if(job===wxJob)reports.set(id,{obs,info:'Unavailable'})
-    }catch{if(job===wxJob)reports.set(id,{info:'No report · check AWC'})}
-    if(job===wxJob)paintWX()
-  }
-}
-$('wxFetch').onclick=()=>loadWX([...new Set(points.filter(p=>/^K[A-Z]{3}$/.test(p.id)&&Object.hasOwn(fields,p.id)).map(p=>p.id))].slice(0,10))
-$('wxAdd').onclick=()=>{
-  const id=$('station').value.trim().toUpperCase()
-  if(/^K[A-Z0-9]{3}$/.test(id))loadWX([id])
-  else $('station').placeholder='Use Kxxx'
-}
-setInterval(()=>{if(reports.size)paintWX()},60000)
 import {plot,position,highest,summits,fmt} from './terrain.mjs?v=dash1'
 let high=null,ridgePins=[],nextRidge=null
 
@@ -1426,7 +1366,7 @@ function terrainHUD(pos){
   $('ridge').classList.toggle('warn',diff<500)
 }
 new ResizeObserver(()=>{if(map&&prof){map.resize();updateHUD(true);if(follow&&!flat)schedule()}}).observe($('map'))
-const prep=setupDispatch(load,()=>({map,chart,points,prof,cfg,fields,total,d,fuel,db,aircraftName,time:takeoff(),pause,
+const prep=setupDispatch(load,()=>({map,chart,points,prof,cfg,fields,total,d,fuel,db,preset,aircraftName,time:takeoff(),pause,
   showMap(){closePane();hideBrief()},
   jump(at){closePane();hideBrief();follow=true;seek(at)}
 }))

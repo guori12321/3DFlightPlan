@@ -48,11 +48,6 @@ footer{justify-content:center;padding:8px;text-align:center}
 #joinRow:not([hidden]){display:block;color:#ffc66e}
 #compact{position:absolute;left:250px;top:10px}
 #wx{position:absolute;top:10px;left:340px;color:#67e8d2;z-index:2}
-#station{width:95px;font:16px monospace;padding:7px;border-radius:8px;text-transform:uppercase}
-#wxFetch{width:100%;margin:5px 0}
-#weather article{padding:10px 0;border-top:1px solid #43627c;margin:8px 0;overflow-wrap:anywhere}
-#weather b{color:#70eadb}
-#weather .stale{color:#ffb496}
 .wxMarker{background:#142b47;color:#fff;cursor:pointer}
 @media(pointer:coarse),(max-width:1100px){#wx{top:6px;left:294px;padding:6px}}
 @media(max-width:680px){#wx{left:282px}}
