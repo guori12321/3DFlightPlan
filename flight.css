@@ -2,6 +2,11 @@
 body{background:#102535}
 header{gap:20px;padding:8px 18px;min-height:54px}
 header strong{white-space:nowrap;font-size:19px}
+.brand{display:flex;align-items:center;gap:8px;flex:none}
+@media(max-width:760px){
+  .brand{display:none}
+  #flightPanel .paneTitle b::before{content:"";display:inline-block;vertical-align:middle;width:24px;height:24px;margin-right:5px;background:url("./assets/relief.png") center/contain no-repeat}
+}
 header #trip{font-weight:700;color:#e9f6ff;font-size:15px}
 nav{display:flex;gap:6px;margin-left:auto}
 header a{margin-left:0;font-size:13px}

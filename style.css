@@ -2,7 +2,7 @@
 body{margin:0;background:#0a1926;color:#eaf5ff;font:15px system-ui;display:grid;grid-template-rows:auto 1fr auto;height:100dvh}
 header,footer,.row{display:flex;align-items:center;gap:10px}
 header{padding:13px 4%;border-bottom:1px solid #345064}
-header strong{font-size:21px;letter-spacing:-.6px}i,a,label,output{color:#67e8d2}i{font-style:normal;display:inline-block;transform:rotate(-30deg)}
+header strong{font-size:21px;letter-spacing:-.6px}a,label,output{color:#67e8d2}
 header span,details,footer{color:#aec3cf;font-size:13px}
 a{text-decoration:none}header a,output{margin-left:auto}
 main{position:relative;overflow:hidden}

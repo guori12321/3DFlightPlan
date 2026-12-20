@@ -1,6 +1,6 @@
-# 3DFlightPlan
+# <img src="assets/relief.png" alt="" width="64" height="64" align="middle"> 3DFlightPlan
 
-**Fly it before you fly it.** [Open the free preview](https://guori12321.github.io/3DFlightPlan/)
+**Fly it before you fly it.** [Open the free 3D route preview](https://guori12321.github.io/3DFlightPlan/)
 
 Paste your route or compare drafts between two US airports. Rehearse with C172S or PA-28-181 profiles and optional weather at estimated arrival times. Orbit the aircraft at its simulated altitude. See how the route passes over ridges and under airspace shelves, then compare the same spot on the terrain profile and an FAA sectional. Open the leg-by-leg navlog, compare nearby airports, check runway wind components, and exchange GPX routes. Flight prep adds cruise wind correction, weight and balance, C172S and Archer II runway estimates, daylight, diversion fuel and optional radar, station and notice layers. No installation or sign-in required.
 
@@ -8,7 +8,7 @@ Paste your route or compare drafts between two US airports. Rehearse with C172S 
 
 ### Try a route
 
-1. Open **Flight plan**. Paste the route including both endpoints, for example `KRHV VPCAL KLVK SALAD VPWAL KCCR SGD O69`.
+1. Open **Flight plan** (**Plan** on phones). Paste the route including both endpoints, for example `KRHV VPCAL KLVK SALAD VPWAL KCCR SGD O69`.
 2. Choose **Quick view** for an immediate preview without a weather request to start in aircraft lock, then **Fly**. Click a waypoint or drag across the profile to inspect a ridge. The amber line shows sampled ground elevations, not the highest terrain on either side.
 3. Choose **Chase**, **Ahead** or **Top**. Drag left/right to orbit, up/down to tilt. Start a drag on the aircraft, ground or a map label. Pinch or scroll to zoom. The camera keeps your adjustments while playing and turns with the aircraft. Double-click, double-tap, press **R** or use **↺** to restore Chase.
 4. Use **Free pan** to pause and move off the route. **Rejoin** restores the aircraft lock. **Overview** fits the whole route; **2D** switches to a flat map. Drag the timeline or terrain profile to rejoin. Tap the ground to pause and inspect approximate DEM elevation (ft MSL) and any displayed airspace limits; missing elevation is not sea level.
