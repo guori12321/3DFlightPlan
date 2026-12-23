@@ -1,4 +1,4 @@
-import {locationAt} from './model.mjs?v=plan1'
+import {locationAt} from './model.mjs?v=arrival2'
 
 // Each alternative has its own path; fetch a point once, then match each
 // cruise profile to the forecast valid at that point's simulated ETA.
@@ -64,7 +64,7 @@ export function matchPeriod(data,eta,now=Date.now()){
   else if(wind>=20||/windy|gust/i.test(text)){level=1;summary='Wind'}
   else if(/rain|shower|drizzle/i.test(text)||pop>=40){level=1;summary='Precip'}
   if(!level&&(!text||!Number.isFinite(wind)))return gap('Partial forecast')
-  return {eta,level,summary,detail:stamp(eta)+' · '+text+' · '+(p.windDirection||'')+' '+speed+
+  return {eta,level,summary,updated,direction:p.windDirection,kt:wind,detail:stamp(eta)+' · '+text+' · '+(p.windDirection||'')+' '+speed+
     (Number.isFinite(pop)?' · precip '+Math.round(pop)+'%':'')+' · updated '+stamp(updated)}
 }
 export function timedWeather(row,grids,departure,now=Date.now()){

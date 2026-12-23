@@ -498,3 +498,30 @@ main .paneTitle button.hidePanel:hover{border-color:#7496a9;background:#214054;c
   }
   .focus main.withChart:has(:is(#flightPanel,#tripBrief):not([hidden])){--dock:105px}
 }
+
+/* One searchable airport brief, without additional toolbar controls. */
+.arrivalPanel{margin:10px 0 14px}
+.arrivalPanel input{width:100%;padding:10px 12px;border:1px solid #456377;background:#091925;color:#fff;border-radius:9px;font-size:16px}
+.arrivalPanel input::placeholder{color:#a6c2d3;font-size:13px}
+#tripBrief .arrivalGroup{border:0;border-bottom:1px solid #2a495e;border-radius:0;margin:0;padding:0}
+#tripBrief .arrivalGroup summary{display:list-item;text-align:left;padding:10px 0;line-height:1.4;font-weight:600}
+#tripBrief .arrivalGroup summary small{font-weight:400;padding:2px 0 0 16px;color:#a6c4d4}
+#tripBrief .arrivalGroup[open] summary{color:#79ead4}
+#tripBrief .arrivalItem{display:block;width:100%;padding:9px 11px;border-radius:8px;margin:5px 0 8px;background:#122f42;border:0;text-align:left;white-space:normal;font-size:13px;line-height:1.45;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#tripBrief button.arrivalItem{color:#86ead9;cursor:pointer}
+#tripBrief button.arrivalItem:hover{background:#1b4258}
+#tripBrief button.arrivalItem small{font-weight:400}
+#tripBrief .arrivalPanel [hidden],#entryRow[hidden]{display:none}
+#tripBrief .arrivalGroup p{overflow-wrap:anywhere;color:#c4d9e6}
+.rampSketch{display:grid;grid-template-columns:52px 1fr;gap:5px;font-size:12px;margin:10px 0 4px}
+.rampSketch span{background:#173c50;padding:8px;border-radius:6px}
+.rampSketch span:first-child{grid-row:span 3;text-align:center;background:#344957}
+.rampSketch span:nth-child(2){color:#87e7d1}
+.rampSketch span:last-child{color:#ffd497}
+.pin.windNote{border-color:#ff9677;color:#ffccb4}
+@container (max-width: 840px) {
+  main:has(#tripBrief[data-view=dest]:not([hidden])) #map:has(.maplibregl-compact-show) + #instruments #aglBox{bottom:70px}
+}
+.briefAnswer{border-left:3px solid #75e5ce;background:#102e3e;border-radius:6px;padding:10px 12px;margin:10px 0;overflow-wrap:anywhere}
+#tripBrief .briefAnswer small{color:#84e2cd;font-weight:650}
+#tripBrief .briefAnswer p{margin:5px 0 0;line-height:1.6}

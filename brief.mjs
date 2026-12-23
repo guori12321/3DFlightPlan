@@ -1,4 +1,5 @@
-import {renderNearby,renderWind,renderLog} from './navtools.mjs?v=tools1'
+import {arrivalPanel,groundPanel} from './arrival-panel.mjs?v=arrival2'
+import {renderNearby,renderWind,renderLog} from './navtools.mjs?v=arrival2'
 // Local snapshot only. Never infer a clearance, active frequency or ramp position.
 const guides={
   O69:['Visitor rows by the terminal and A2; separate single and twin/turbine areas. Avoid tenant rows.','100LL self-service marked next to the terminal and main gate.','City airfield map','https://storage.googleapis.com/proudcity/petalumaca/uploads/2023/08/Airfield-Map-O69.pdf'],
@@ -84,20 +85,23 @@ function sketch(pairs){
   }
   return canvas
 }
-function destination(body,{dest:a},runways,fields,tpp){
-  if(!a){body.append(elt('p','Endpoint not matched to a public airport. Use a supported airport identifier.'));return}
+function destination(body,result,runways,fields,tpp,state){
+  const a=result.dest
+  if(!a){if(state)arrivalPanel(body,state,result);body.append(elt('p','Endpoint not matched to a public airport. Use a supported airport identifier.'));return}
   const guide=guides[a.id],elev=fields[a.id]
   body.append(elt('small',a.state+' · '+(Number.isFinite(elev)?elev+' ft MSL':'Elevation unknown')),elt('h3',a.id+' · '+a.name))
-  if(guide)body.append(link(guide[2],guide[3]))
+  const panel=state&&arrivalPanel(body,state,result)
+  const ground=groundPanel(panel||body,a)
+  if(guide)ground.append(link(guide[2],guide[3]))
   if(a.diagram)body.append(link('FAA airport diagram · '+tpp,'https://aeronav.faa.gov/d-tpp/'+tpp+'/'+a.diagram))
   else body.append(elt('small','No FAA airport diagram in this snapshot.'))
   const parking=[a.tie?'Tie-downs':'',a.hangar?'Hangars':''].filter(Boolean).join(' · ')
   for(const [name,value,note] of [['Visitor parking',parking,guide?.[0]],['Fuel · NASR codes',a.fuel.split(',').join(' · '),guide?.[1]]]){
     const card=elt('div',null,'briefCard')
     card.append(elt('small',name),elt('b',value||'Not listed'),elt('p',note||'Position not verified. Contact the airport or FBO.'))
-    body.append(card)
+    ground.append(card)
   }
-  body.append(elt('small','Confirm parking, fuel compatibility, availability, hours and fees directly. No stand assignment.'))
+  ground.append(elt('small','Confirm parking, fuel compatibility, availability, hours and fees directly. No stand assignment.'))
   const diagram=sketch(Object.values(runways[a.id]||{}))
   if(diagram)body.append(elt('h4','Runway sketch · not for taxi'),diagram)
   for(const [r,l,w] of a.rw)body.append(elt('div',r+' · '+l+' × '+w+' ft','rwyLine'))
@@ -180,7 +184,7 @@ export function setupBrief(load,state,pause,closeOthers){
     const s=state(),{points,bands,practice,runways,fields}=s
     const result=briefing(data.airports,points,bands,practice)
     body.replaceChildren()
-    if(view==='dest')destination(body,result,runways,fields,data.tpp)
+    if(view==='dest')destination(body,result,runways,fields,data.tpp,s)
     if(view==='com')frequencies(body,result)
     if(view==='clips')clips(body,result)
     if(view==='near')renderNearby(body,s,data.airports,a=>{

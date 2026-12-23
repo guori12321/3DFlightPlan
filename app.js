@@ -1,16 +1,19 @@
-import {setupDispatch} from './dispatch.mjs?v=arch1'
-import {setupLibrary} from './navtools.mjs?v=tools1'
-import {archerDefaults} from './performance.mjs?v=plan1'
-import {setupBrief} from './brief.mjs?v=tools1'
+import {localNotes} from './arrival.mjs?v=arrival2'
+const winds=new Map()
+let terrainStatus='Sampling terrain',holdTOD=true
+import {setupDispatch} from './dispatch.mjs?v=arrival2'
+import {setupLibrary} from './navtools.mjs?v=arrival2'
+import {archerDefaults} from './performance.mjs?v=arrival2'
+import {setupBrief} from './brief.mjs?v=arrival2'
 import {fuelPlan} from './fuel.mjs?v=plan1'
 import {flank,evaluateProximity,groupAlerts,nextAlert} from './proximity.mjs?v=dash1'
 import {editor} from './edit-route.mjs?v=bay4'
 let routeEditor
-import {planRows,levels,stationsFor,compareLevels,rank} from './suggest.mjs?v=plan1'
+import {planRows,levels,stationsFor,compareLevels,rank} from './suggest.mjs?v=arrival2'
 import {landmarks,glyphs} from './landmarks.mjs?v=near3'
-import {calls} from './radio.mjs?v=plan1'
-import {radioPanel} from './radio-panel.mjs?v=plan1'
-import {pattern,withArrival,withDeparture,demoRunway} from './pattern.mjs?v=plan1'
+import {calls} from './radio.mjs?v=arrival2'
+import {radioPanel} from './radio-panel.mjs?v=arrival2'
+import {pattern,withArrival,withDeparture,demoRunway} from './pattern.mjs?v=arrival2'
 let drill=null,returnAt=0
 import {nearest,tone,tones,readout,sameLayer} from './nearest.mjs?v=dash1'
 import {sections} from './sections.mjs?v=dash1'
@@ -20,12 +23,12 @@ import {drawVolumes,palette} from './volumes.mjs?v=dash1'
 import {airPaths,chaseScale,stations,meters,perspective} from './airpath.mjs?v=warn1'
 import {drawAircraft} from './aircraft.mjs'
 let camera,mode='chase',course=0,airspaceTimer,airspacePopup
-import {locationAt,profile,reminders,offset,glide} from './model.mjs?v=plan1'
+import {locationAt,profile,reminders,offset,glide} from './model.mjs?v=arrival2'
 let fields,airspace,runways,original,prof,events=[],labels=[],cfg,runwayPairs=[],miniPath=[]
 const collection=features=>({type:'FeatureCollection',features})
 const line=coordinates=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates}})
 async function load(name){
-  const res=await fetch('./'+name+'.gz')
+  const res=await fetch('./'+name+'.gz'+(name==='brief'?'?v=arrival2':''))
   if(!res.ok)throw Error('Cannot load '+name)
   const bytes=new Uint8Array(await res.arrayBuffer())
   return new Response(bytes[0]===31?new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')):bytes).json()
@@ -46,7 +49,17 @@ function pause(){
 }
 const radio=radioPanel(at=>{pause();follow=true;seek(at)},pause)
 const hideBrief=setupBrief(load,()=>({points,bands:allBands,practice:drill?.code,runways,fields,db,d,prof,cfg,fuel,departureUTC,samples,checked,aircraftName,
-  jump:at=>{hideBrief();pause();follow=true;seek(at)},
+  terrainStatus,holdTOD,timedMarks,reports:prep.reports(),winds,
+  saveWind:(id,w)=>w?winds.set(id,w):winds.delete(id),
+  runwayOptions:!drill&&$('draftNotice').hidden?[...$('join').options].map(o=>o.value):[],
+  selectRunway:r=>{$('join').value=r;$('join').onchange()},
+  jump:at=>{
+    hideBrief();pause();follow=true;seek(at)
+    if(chart&&!$('chart').hidden){
+      setFollow(true)
+      chart.setView(latlon(locationAt(points,d)),Math.max(11,chart.getZoom()),{animate:false})
+    }
+  },
   draft:(start,end)=>{
     hideBrief();if($('flightPanel').hidden)$('toggle').click()
     chooseMode(true);$('airportFrom').value=start;$('airportTo').value=end
@@ -178,6 +191,10 @@ function placeLabels({width:w,height:h,center},route,boxes){
   const compact=w<700
   if(route)boxes.push([w/2-65,h/2-41,w/2+65,h/2+40])
   boxes.push([0,0,compact?116:159,compact?82:109],[w-(compact?226:262),0,w,100],[w-130,h-118,w,h])
+  if(!$('tripBrief').hidden&&$('tripBrief').dataset.view==='dest'){
+    const hud=$('aglBox').getBoundingClientRect(),mapBox=$('instruments').getBoundingClientRect()
+    boxes.push([hud.left-mapBox.left,hud.top-mapBox.top,hud.right-mapBox.left,hud.bottom-mapBox.top])
+  }
   const nearCenter=p=>Math.abs(p[0]-center[0])+Math.abs(p[1]-center[1])
   const all=[...wxPins,...pins,...ridgePins,...labels].map(mark=>({mark,pos:mark.getLngLat().toArray()}))
   all.sort((a,b)=>Number(wxPins.includes(b.mark))-Number(wxPins.includes(a.mark))||nearCenter(a.pos)-nearCenter(b.pos))
@@ -263,16 +280,22 @@ function overview(){
   const pad=Math.min(map.getContainer().clientHeight*.18,86)
   map.fitBounds(bounds,{padding:{left:side,right:mobile?35:80,top:mobile?65:75,bottom:pad},maxZoom:13,duration:0,pitch:flat?0:30})
 }
+function selectedRunway(id,control){
+  if(control.dataset.airport===id)return control.value
+  if(id==='O22'&&control===$('outRunway'))return ''
+  return demoRunway(id)
+}
 function terminalLegs(next,settings){
   const start=next[0].id,dest=next.at(-1).id
-  const selected=(id,control)=>control.dataset.airport===id?control.value:demoRunway(id)
-  const out=pairs(start).find(([r])=>r[0]===selected(start,$('outRunway')))
-  const join=pairs(dest).find(([r])=>r[0]===selected(dest,$('join'))&&['Y','N'].includes(r[3]))
+  const out=pairs(start).find(([r])=>r[0]===selectedRunway(start,$('outRunway')))
+  const join=pairs(dest).find(([r])=>r[0]===selectedRunway(dest,$('join'))&&['Y','N'].includes(r[3]))
   const outbound=out?withDeparture(next,out,fields[start],settings):next
-  return join?withArrival(outbound,join,join[0][3]==='Y'?'R':'L'):outbound
+  return join?withArrival(outbound,join,join[0][3]==='Y'?'R':'L', $('join').dataset.airport===dest?$('entryMode').value:'offset'):outbound
 }
 function drawGeometry(){
   total=points.at(-1).at
+  $('entryRow').hidden=!!drill||!points.find(p=>p.pattern)?.canCross
+  if($('entryRow').hidden&&!drill)$('entryMode').value='offset'
   $('error').textContent=''
   for(const m of pins)m.remove()
   pins=[]
@@ -409,7 +432,7 @@ async function init(){
   })
 }
 import {sample,warm} from './height.js?v=air6'
-import {envelope} from './model.mjs?v=plan1'
+import {envelope} from './model.mjs?v=arrival2'
 const airModes=['3D + ground','Ground','3D','Off']
 let fitAir=false
 $('fitAir').onclick=()=>{
@@ -565,13 +588,18 @@ function setupField(next){
   const ids=[...new Set(next.map(p=>p.id).filter(id=>pairs(id).length))]
   const dest=next.at(-1).id
   const start=next[0].id,join=$('join'),out=$('outRunway')
+  if(join.dataset.airport!==dest)$('entryMode').value='offset'
+  $('columbia').hidden=![start,dest].includes('O22')
   for(const [control,id,arrival] of [[out,start,false],[join,dest,true]]){
-    const available=pairs(id).filter(([a])=>Number.isFinite(fields[id])&&(!arrival||['Y','N'].includes(a[3])))
-    const saved=control.dataset.airport===id?control.value:demoRunway(id)
+    const available=pairs(id).filter(([a])=>Number.isFinite(fields[id])&&(!arrival||['Y','N'].includes(a[3]))&&!(id==='O22'&&!arrival&&a[0]==='11'))
+    const saved=selectedRunway(id,control)
     control.dataset.airport=id
     const label=([r,,,side])=>id+' '+r+(arrival?(side==='Y'?' right':' left')+' downwind':
       r==='31R'&&['KRHV','RHV'].includes(id)?' Quiet One':id==='O69'?' straight to 1,500 MSL':' climb out')
-    control.replaceChildren(new Option(id+' · Original route',''),...available.map(([a])=>new Option(label(a),a[0])))
+    control.replaceChildren(new Option(id+' · Original route',''),...available.map(([a])=>{
+      const turf=id==='O22'&&['11','29'].includes(a[0])
+      return new Option(label(a)+(turf?(a[0]==='29'?' · turf · avoid Nov–Mar':' · turf'):''),a[0])
+    }))
     control.value=available.some(([a])=>a[0]===saved)?saved:''
     control.disabled=!available.length
   }
@@ -596,7 +624,11 @@ function setupField(next){
   }
   $('side').onchange=()=>{
     const r=runwayPairs[$('runway').selectedIndex]?.[0],side=$('side').value
-    for(const mode of ['departure','arrival','lap'])$(mode).disabled=!r||!side
+    for(const mode of ['departure','arrival','lap'])$(mode).disabled=!r||!side||($('field').value==='O22'&&r[0]==='11'&&mode!=='arrival')
+    if(r&&$('field').value==='O22'&&['11','29'].includes(r[0])){
+      $('patternInfo').textContent='Turf · 800 ft AFE overrides demo height. No 11 departures. 29 discouraged Nov–Mar.'
+      return
+    }
     $('patternInfo').textContent=!r?'No paired runway data here.':!side?'Side unavailable · choose a demo side':
       (({Y:'R',N:'L'}[r[3]]===side)?'Snapshot':'Manual demo')+' · '+r[0]+(side==='R'?' right':' left')+' traffic'
   }
@@ -667,12 +699,19 @@ function refresh(){
   if(rebuild)seek(d)
   if(follow&&!flat)schedule()
 }
+function routeNotes(){
+  const ids=drill?[drill.code]:[points[0]?.id,points.at(-1)?.id]
+  return [...new Set(ids)].flatMap(id=>localNotes(id,runways))
+}
 function showEvents(){
   for(const pin of labels)pin.remove()
   labels=[]
   $('list').replaceChildren()
   if(!$('cues').checked)return
-  if(drill?.code==='O69'||points[0].id==='O69'||points.at(-1).id==='O69')labels.push(marker('pin localNote','Adobe park · avoid',[-122.582713,38.254131],{offset:[0,19]}))
+  for(const {text,p,wind} of routeNotes()){
+    const pin=marker('pin localNote'+(wind?' windNote':''),text,p,{offset:[0,wind?36:19]})
+    labels.push(pin)
+  }
   let index=0
   for(const e of events){
     if($(e.kind)&&!$(e.kind).checked)continue
@@ -702,9 +741,9 @@ function viewEnd(arrival){
 }
 $('jumpOut').onclick=()=>viewEnd(false)
 $('jumpIn').onclick=()=>viewEnd(true)
-for(const el of [$('join'),$('outRunway')])el.onchange=()=>{
+for(const el of [$('join'),$('outRunway'),$('entryMode')])el.onchange=()=>{
   preview()
-  if(el.value&&!$('error').textContent)viewEnd(el===$('join'))
+  if(el.value&&!$('error').textContent)viewEnd(el!==$('outRunway'))
 }
 $('compact').onclick=()=>{
   const compact=document.body.classList.toggle('focus')
@@ -964,6 +1003,10 @@ function refreshChart(fit=false){
     const node=document.createElement('span');node.textContent=v.id
     L.circleMarker(latlon(v.p),{radius:4,color:'#092a3e',fillColor:'#fff',fillOpacity:1}).bindTooltip(node,{permanent:drill?['Crosswind','Base','Final'].includes(v.id):!v.noise&&(!v.pattern||v===points.at(-1)),direction:'right',className:'chartFix'}).addTo(overlay)
   }
+  if($('cues').checked)for(const {text,p,wind} of routeNotes()){
+    L.circleMarker(latlon(p),{radius:6,weight:2,color:'#352918',fillColor:wind?'#ffa58c':'#ffe093',fillOpacity:1})
+      .bindTooltip(node('span',text)).addTo(overlay)
+  }
   for(const e of events)if($('cues').checked&&(!$(e.kind)||$(e.kind).checked)){
     const node=document.createElement('span');node.textContent=e.label
     L.circleMarker(latlon(locationAt(points,e.at)),{radius:5,color:'#532b00',fillColor:'#ffb849',fillOpacity:1}).bindTooltip(node).addTo(overlay)
@@ -985,7 +1028,7 @@ function setFollow(on){
 $('fitChart').onclick=()=>{setFollow(false);chart.fitBounds(chartPath.getBounds(),{padding:[25,30],maxZoom:12,animate:false})}
 $('lock').onclick=()=>{setFollow(!lockChart);if(lockChart)chart.setView(dot.getLatLng(),11)}
 $('closeChart').onclick=()=>{toggleChart(false);$('miniToggle').focus()}
-import {nearCases,terrainWarnings,bravo,parseIce,iceWarnings} from './risk.mjs?v=plan1'
+import {nearCases,terrainWarnings,bravo,parseIce,iceWarnings} from './risk.mjs?v=arrival2'
 let danger={events:[],lines:[]},baseAlert="",flankMissing=false
 let epoch=0,profileRevision=0, samples=[],ice=[],checked=false,risks=[]
 async function scan(){
@@ -1059,7 +1102,9 @@ function publishRisks(){
     }
   }
   if(!drill&&!incomplete&&!out.length&&prof.top>0)checks.push({at:prof.top,label:'TOC · plan',kind:'TOC'})
-  phaseCard(incomplete||out.length>0)
+  terrainStatus=warning
+  holdTOD=incomplete||out.length>0
+  phaseCard(holdTOD)
   events=[...checks,...risks.filter(e=>e.kind!=='PROX'),...out].sort((a,b)=>a.at-b.at)
   if(drill)$('profile').textContent=drill.code+' · '+drill.name+' '+drill.r+' · '+drill.afe+' ft AFE demo'
   else if(!prof.valid)$('profile').textContent=reason+' · TOD & glide off'
@@ -1105,7 +1150,7 @@ function syncDraft(){
 $('route').oninput=()=>{clearComparison();syncDraft()}
 $('useReports').onchange=clearComparison
 const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
-import {loadForecasts,timedWeather,stamp} from './forecast.mjs?v=plan1'
+import {loadForecasts,timedWeather,stamp} from './forecast.mjs?v=arrival2'
 let forecastJob,wxPins=[],timedMarks=[],departureUTC=null
 function takeoff(){
   const t=$('departureTime').value

@@ -1,5 +1,5 @@
-import {locationAt} from './model.mjs?v=plan1'
-import {components} from './navtools.mjs?v=tools1'
+import {locationAt} from './model.mjs?v=arrival2'
+import {components} from './navtools.mjs?v=arrival2'
 const rad=Math.PI/180,finite=Number.isFinite
 
 export function windTriangle(course,tas,from,kt){

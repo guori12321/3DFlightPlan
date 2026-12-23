@@ -1,4 +1,4 @@
-import {locationAt,reminders} from './model.mjs?v=plan1'
+import {locationAt,reminders} from './model.mjs?v=arrival2'
 export const cases=[
   [60969,'LAX05FA088 · Norden · icing',-120.333335,39.283889],
   [56899,'LAX03FA142 · Eagleville · icing & mountain wave',-120.123336,41.270557],

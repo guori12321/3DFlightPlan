@@ -1,5 +1,5 @@
 import {parse} from './route.mjs'
-import {profile,reminders,locationAt} from './model.mjs?v=plan1'
+import {profile,reminders,locationAt} from './model.mjs?v=arrival2'
 import {fuelPlan} from './fuel.mjs?v=plan1'
 import {decode} from './weather.mjs'
 import {stations} from './airpath.mjs?v=warn1'

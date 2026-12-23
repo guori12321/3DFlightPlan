@@ -1,8 +1,8 @@
 import {archerRunway} from './archer-runway.mjs?v=arch1'
-import {navlog,nearby} from './navtools.mjs?v=tools1'
+import {navlog,nearby} from './navtools.mjs?v=arrival2'
 import {fuelPlan} from './fuel.mjs?v=plan1'
-import {locationAt,offset} from './model.mjs?v=plan1'
-import {windTriangle,windAt,levels,balance,customLimits,limits172,atmosphere,short172,daylight,darkness,diversion,notices} from './planning.mjs?v=prep1'
+import {locationAt,offset} from './model.mjs?v=arrival2'
+import {windTriangle,windAt,levels,balance,customLimits,limits172,atmosphere,short172,daylight,darkness,diversion,notices} from './planning.mjs?v=arrival2'
 import {overlays,json,station,reportTitle} from './dispatch-layers.mjs?v=arch1'
 
 const $=id=>document.getElementById(id),finite=Number.isFinite
@@ -326,7 +326,7 @@ export function setupDispatch(load,state){
     <p>Requests map tiles from Iowa State. Latest mosaic on load, not a forecast. Age unknown, delayed or missing coverage. Toggle off/on to request again. Never use for storm avoidance.</p>
     <h4>Station reports · METAR + TAF</h4>
     <p>Request up to ten K-prefixed station IDs from NWS. Latest reports, not matched to ETA. TAF not issued at every station. Verify issue and valid times.</p>
-    <label>US stations<input type="text" id="dIcao" maxlength="64" placeholder="KSJC KLVK" value="${esc([...new Set(s.points.map(p=>p.id).filter(id=>/^K[A-Z0-9]{3}$/.test(id)&&Object.hasOwn(s.fields,id)))].slice(0,10).join(' '))}"></label>
+    <label>US stations<input type="text" id="dIcao" maxlength="64" placeholder="KSJC KLVK" value="${esc([...new Set(s.points.filter(p=>Object.hasOwn(s.fields,p.id)).map(p=>p.id==='O22'?'KO22':p.id).filter(id=>/^K[A-Z0-9]{3}$/.test(id)))].slice(0,10).join(' '))}"></label>
     <div class="dActions"><button id="dRequest">Load METAR + TAF</button><button id="dReset">Clear reports</button></div>
     <label><input id="dWx" type="checkbox" ${wx?'checked':''}> Cyan station pins · tap to read</label>
     <p>Cloud bases ft AGL. VV = vertical visibility, not fog depth. Reports over 75 min marked stale. <a href="https://aviationweather.gov/gfa/?tab=clouds" target="_blank" rel="noopener">AWC cloud guidance ↗</a></p>
@@ -346,7 +346,7 @@ export function setupDispatch(load,state){
       const ticket=++job;reports=[];paint();$('dOut').textContent='Checking NWS…'
       const result=await Promise.all(ids.map(station))
       if(!current()||job!==ticket)return
-      reports=result.map(r=>({...r,pos:s.db[r.id]?.length===1?s.db[r.id][0]:null}));paint()
+      reports=result.map(r=>({...r,pos:r.id==='KO22'?s.db.O22?.[0]:s.db[r.id]?.length===1?s.db[r.id][0]:null}));paint()
     }
     paint()
   }
@@ -362,7 +362,7 @@ export function setupDispatch(load,state){
       reports.forEach((r,i)=>{if(list[i])list[i].textContent=r.title+(r.pos?'':'\nNo unique map position')})
     }
   },60000)
-  return {chartReady:layers.chartReady,resetWeather(){
+  return {reports:()=>reports,chartReady:layers.chartReady,resetWeather(){
     reports=[];updateReports()
   },refresh(){
     $('openPrep').disabled=$('wx').disabled=false

@@ -10,12 +10,12 @@
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/relief-touch.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.css">
 <link rel="stylesheet" href="./style.css?v=relief1">
-<link rel="stylesheet" href="./flight.css?v=relief1">
+<link rel="stylesheet" href="./flight.css?v=arrival2">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
 <link rel="stylesheet" href="./dispatch.css?v=arch1">
-<script type="module" src="./app.js?v=arch1"></script>
+<script type="module" src="./app.js?v=arrival2"></script>
 </head>
 <body>
 <header><div class="brand"><img src="./assets/relief.png" alt="" width="36" height="36"><strong>3DFlightPlan</strong></div><nav id="tools" aria-label="Flight planning">
@@ -148,6 +148,8 @@
 <strong>Route ends · rehearsal</strong>
 <label id="outRow">Departure <select id="outRunway"></select></label>
 <label id="joinRow">Arrival <select id="join"></select></label>
+<label id="entryRow" hidden>Opposite side <select id="entryMode"><option value="offset">Offset around pattern</option><option value="cross">Midfield +500 ft, then 45°</option></select></label>
+<small id="columbia" hidden>O22 · west traffic. 17 is a preview example. Check variable midfield wind, fire traffic, displaced thresholds and local noise areas in Brief → Airport. Turf 11/29 uses 800 ft AFE in place of End height. No 11 departures. 29 discouraged Nov–Mar.</small>
 <div class="row"><button id="jumpOut">View takeoff</button><button id="jumpIn">View arrival</button></div>
 <small id="endsInfo"></small>
 <small id="noiseChoice" hidden>31R Quiet One demo · approximate Ocala crossing, then right offset. <a href="https://files.santaclaracounty.gov/exjcpb1466/migrated/PilotInsert-RHV.pdf" target="_blank" rel="noopener">County diagram ↗</a></small>

@@ -1,5 +1,5 @@
-import {climbPlan} from './performance.mjs?v=plan1'
-import {offset} from './model.mjs?v=plan1'
+import {climbPlan} from './performance.mjs?v=arrival2'
+import {offset} from './model.mjs?v=arrival2'
 const rad=Math.PI/180
 const dist=([x,y],[u,v])=>60*Math.hypot((u-x)*Math.cos((y+v)*rad/2),v-y)
 export function track(raw){
@@ -17,6 +17,8 @@ export function track(raw){
 // Distances are illustrative, not a model of aircraft performance or ATC routing.
 export function pattern(pair,side,mode,field,afe,airport){
   const [[r,x,y],[,u,v]]=pair
+  if(airport==='O22'&&r==='11'&&mode!=='arrival')throw Error('O22 runway 11 departures prohibited.')
+  if(airport==='O22'&&['11','29'].includes(r))afe=800
   if(!['L','R'].includes(side)||!Number.isFinite(field)||!(afe>0))throw Error('Set pattern side, field and height.')
   const hdg=Math.atan2((u-x)*Math.cos((v+y)*rad/2),v-y)
   const turn=side==='R'?1:-1, across=hdg+turn*Math.PI/2
@@ -62,7 +64,7 @@ export function pattern(pair,side,mode,field,afe,airport){
 // Only seed airports for which this viewer has a reviewed rehearsal example.
 // Do not infer the active runway from wind, incoming bearing or array order.
 export function demoRunway(id){
-  return id==='O69'?'29':['KRHV','RHV'].includes(id)?'31R':''
+  return id==='O22'?'17':id==='O69'?'29':['KRHV','RHV'].includes(id)?'31R':''
 }
 const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t)
 const direction=([x,y],[u,v])=>Math.atan2((u-x)*Math.cos((v+y)*rad/2),v-y)
@@ -82,10 +84,56 @@ function roundLegs(legs){
     })
   })
 }
-export function withArrival(route,pair,side){
+// Runway-local coordinates in NM: x along the runway, y out from downwind.
+// The crossing option is meaningful only on the opposite side, with room to align.
+export function canCross(prev,pair,side){
+  const a=pair[0].slice(1,3),b=pair[1].slice(1,3)
+  const mid=mix(a,b,.5),across=direction(a,b)+(side==='R'?1:-1)*Math.PI/2
+  return dist(mid,prev)*Math.cos(direction(mid,prev)-across)<-3
+}
+function connector(legs,local,x,y,cross){
+  const add=(id,u,v,trim=0,extra={})=>{
+    legs.push({id,p:local(u,v),pattern:true,trim,...extra})
+    x=u;y=v
+  }
+  if(cross){
+    add('Align',0,-3.3,.6)
+    add('Midfield',0,-.85,0,{cross:true})
+    add('Outside',0,2.1,0,{outside:true})
+    add('Rejoin',0,3.15,.7)
+    add('Set up',1.65,2.25,.65)
+  }else if(y<.35){
+    const u=x<0?-2.6:2.6
+    if(y<-.85) add('Outside',u,-1.75,.55)
+    add('Offset',u,1.65,.65)
+  }
+  // Tangent onto a straight 45. Turn on the outside of the modeled pattern.
+  const k=.91,r=.43,dx=r/Math.SQRT2,sign=x<y?1:-1
+  const cx=k-sign*dx,cy=k+sign*dx
+  const length=Math.hypot(x-cx,y-cy)
+  if(length>r+.1){
+    const start=Math.atan2(y-cy,x-cx)-sign*Math.acos(r/length)
+    const sweep=(sign*start+(sign===1?1:3)*Math.PI/4+Math.PI*2)%(Math.PI*2)
+    const count=Math.max(1,Math.ceil(sweep/.15))
+    if(sweep>.08)for(let i=0;i<count;i++){
+      const a=start-sign*sweep*i/count
+      add('Turn to 45',cx+r*Math.cos(a),cy+r*Math.sin(a),0,{curve:i>0})
+    }
+  }
+  add('45° entry',k,k)
+}
+export function withArrival(route,pair,side,method='offset'){
   const end=route.at(-1),r=pair[0][0]
   const pts=pattern(pair,side,'arrival',0,1000,end.id).points
   const [entry,dw,abeam,base,final,land]=pts
+  // Keep midfield on the physical runway. Move the modeled landing and
+  // abeam point to NASR displaced thresholds for the reviewed O22 example.
+  const threshold=end.id==='O22'&&({'17':[-120.41199038,38.03505797],'35':[-120.4142578,38.02508411]})[r]
+  if(threshold){
+    const axis=direction(land.p,pair[1].slice(1,3))
+    abeam.p=offset(threshold,axis+(side==='R'?1:-1)*Math.PI/2,.85)
+    land.p=threshold
+  }
   const legs=[]
   if(!['KRHV','RHV'].includes(end.id)){
     // From the southeast the Petaluma 29 demo would otherwise reverse
@@ -99,7 +147,8 @@ export function withArrival(route,pair,side){
     const pet=end.id==='O69'
     // A connector from the opposite side must not cut back through
     // the modeled base or final on the way to a midfield entry.
-    if(pet&&y<.12){
+    if(!pet)connector(legs,local,x,y,method==='cross'&&canCross(prev,pair,side))
+    else if(y<.12){
       const beyond=x<0?-2.1:2.1
       if(y<-.95)legs.push({id:'Outside',p:local(beyond,-1.16),pattern:true,trim:.42})
       legs.push({id:'Offset',p:local(beyond,.64),pattern:true,trim:.44})
@@ -117,19 +166,34 @@ export function withArrival(route,pair,side){
         legs.push({id:i===count?'45° entry':'Set up',p:local(cx+radius*Math.cos(a),cy+radius*Math.sin(a)),
           pattern:true,curve:i>0&&i<count})
       }
-    }else legs.push({id:'45° entry',p:entry.p,pattern:true,trim:.31})
+    }else if(pet)legs.push({id:'45° entry',p:entry.p,pattern:true,trim:.31})
   }
   legs.push({id:r+' '+side+' DW',p:dw.p,pattern:true,trim:.12},
     {id:abeam.id,p:abeam.p,pattern:true,abeam:true},
     {id:base.id,p:base.p,pattern:true,trim:.29},
     {id:final.id,p:final.p,pattern:true,trim:.29},
     {id:end.id,p:land.p,pattern:true})
-  return track([...route.slice(0,-1),...roundLegs([route.at(-2),...legs]).slice(1)])
+  const raw=[...route.slice(0,-1),...roundLegs([route.at(-2),...legs]).slice(1)]
+  const firstLeg=raw.findIndex(p=>p.pattern)
+  if(firstLeg>0&&legs[0].id==='45° entry'&&!['O69','KRHV','RHV'].includes(end.id)){
+    const a=raw[firstLeg-1].p,b=raw[firstLeg].p,length=dist(a,b)
+    if(length>.6)raw.splice(firstLeg,0,{id:'Level',p:mix(a,b,1-.5/length),pattern:true})
+  }
+  const path=track(raw)
+  const first=path.find(p=>p.pattern)
+  if(first){
+    first.canCross=!['O69','KRHV','RHV'].includes(end.id)&&canCross(route.at(-2).p,pair,side)
+    first.runway=r
+    first.side=side
+    if(end.id==='O22'&&['11','29'].includes(r))first.patternAFE=800
+  }
+  return path
 }
 // Geometry gate only: no wind, takeoff roll or actual aircraft performance.
 // A tangent turn prevents an immediate backtrack for a fix behind the runway.
 export function withDeparture(route,pair,field,cfg){
   const airport=route[0].id,r=pair[0][0]
+  if(airport==='O22'&&r==='11')throw Error('O22 runway 11 departures prohibited.')
   if(['KRHV','RHV'].includes(airport)&&r==='31R')return quietOne(route,pair)
   const start=pair[0].slice(1,3),end=pair[1].slice(1,3)
   const axis=direction(start,end),pet=airport==='O69'

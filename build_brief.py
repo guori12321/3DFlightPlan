@@ -37,11 +37,32 @@ with archive('APT') as z:
         key = r['ARPT_ID']
         airports[key] = dict(id=r['ICAO_ID'] or key, name=r['ARPT_NAME'], state=r['STATE_CODE'],
                              fuel=r['FUEL_TYPES'], tie=r['TRNS_STRG_TIE_FLAG'] == 'Y',
-                             hangar=r['TRNS_STRG_HGR_FLAG'] == 'Y', rw=[], com=[])
+                             hangar=r['TRNS_STRG_HGR_FLAG'] == 'Y', rw=[], com=[], tower=r["TWR_TYPE_CODE"],
+                             fee=r["LNDG_FEE_FLAG"], tpa=r["TPA"], ends={}, surface={})
     for r in rows(z, 'APT_RWY'):
         a = airports.get(r['ARPT_ID'])
         if a and r['RWY_LEN'] and r['RWY_WIDTH']:
             a['rw'].append([r['RWY_ID'], r['RWY_LEN'], r['RWY_WIDTH']])
+
+            a['surface'][r['RWY_ID']] = r['SURFACE_TYPE_CODE']
+    for r in rows(z, 'APT_RWY_END'):
+        a = airports.get(r['ARPT_ID'])
+        if a and r['RWY_END_ID'][:1].isdigit():
+            a['ends'][r['RWY_END_ID']] = {k: r[col] for k, col in (
+                ('displaced', 'DISPLACED_THR_LEN'), ('lda', 'LNDG_DIST_AVBL'),
+                ('slope', 'RWY_GRAD'), ('grade', 'RWY_GRAD_DIRECTION'),
+                ('aid', 'VGSI_CODE'), ('angle', 'VISUAL_GLIDE_PATH_ANGLE')) if r[col]}
+    for r in rows(z, 'APT_RMK'):
+        a = airports.get(r['ARPT_ID'])
+        if not a:
+            continue
+        note = ' '.join(r['REMARK'].split())
+        for key, pattern in [('noise', r'NOISE|NS ABT|AVOID (?:FLT|FLIGHT|OVERFL)'),
+                             ('wind', r'SHEAR|LLWS|DOWNDRAFT|DOWN DRAFT|VARYING WIND|MICROBURST'),
+                             ('service', r'TIE.?DOWN|PRKNG FEE|PARKING FEE|TRANSIENT PARK|TRNSNT PRK|SELF SERV|SELF-SERV|LDG FEE|LANDING FEE'),
+                             ('limits', r'VASI|PAPI|\bTPA\b|PREF(?:ERRED)? (?:RY|RWY)')]:
+            if re.search(pattern, note):
+                a.setdefault(key, []).append(note)
 
 with archive('FRQ') as z:
     for r in rows(z, 'FRQ'):

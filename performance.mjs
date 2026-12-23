@@ -54,17 +54,24 @@ export function climbPlan(start,alt,c){
 }
 
 export function stagedProfile(points,fields,c){
-  const {alt,gs,fpm,target,descentGS=gs,patternGS=descentGS}=c
+  const {alt,gs,fpm,descentGS=gs,patternGS=descentGS}=c
   const dest=points.at(-1),end=points.find(v=>v.pattern)||dest,abeam=points.find(v=>v.abeam)||end
+  const target=end.patternAFE??c.target
   const start=fields[points[0].id],field=fields[dest.id],goal=field==null?null:field+target
   const climb=climbPlan(start,alt,c),top=climb?.nm??0
-  const rate=fpm*60/descentGS,tod=goal==null?null:end.at-(alt-goal)/rate
-  const altitude=d=>d>end.at?(d<=abeam.at?goal:field+target*(dest.at-d)/(dest.at-abeam.at)):
-    Math.min(d<top?climb.at(d).altitude:alt,goal==null?Infinity:goal+(end.at-d)*rate)
+  const outside=points.find(v=>v.outside),entry=points.find(v=>v.id==='45° entry')
+  const extra=outside?500:0,rate=fpm*60/descentGS
+  const tod=goal==null?null:end.at-(alt-goal-extra)/rate
+  const level=outside?outside.at+extra*patternGS/(60*fpm):null
+  const breaks=[...(climb?.breaks??[])]
+  if(outside)breaks.push(outside.at,level)
+  const altitude=d=>d>end.at?(d<=abeam.at?
+    (outside?goal+Math.max(0,extra-Math.max(0,d-outside.at)*60*fpm/patternGS):goal):field+target*(dest.at-d)/(dest.at-abeam.at)):
+    Math.min(d<top?climb.at(d).altitude:alt,goal==null?Infinity:goal+extra+(end.at-d)*rate)
   const gate=points.find(v=>v.gate)
   const unsupported=['vy','archer'].includes(c.climbMode)&&(alt>12000||start<0)
   const valid=!unsupported&&(!gate||altitude(gate.at)>=gate.gate)&&(start==null||alt>=start&&(alt===start||!!climb))&&
-    (goal==null||alt>=goal)&&top<=(tod??end.at)&&Math.min(gs,descentGS,patternGS,fpm)>0
+    (goal==null||alt>=goal+extra)&&(!outside||level<=entry.at-.1)&&top<=(tod??end.at)&&Math.min(gs,descentGS,patternGS,fpm)>0
   function at(d){
     const up=climb?.at(d),inClimb=d<top,inPattern=d>=end.at&&end!==dest
     const inDescent=tod!=null&&d>=tod
@@ -75,5 +82,5 @@ export function stagedProfile(points,fields,c){
       ias:inClimb?up.ias:null,climbMin,cruiseMin,downMin,climbGal:up?.burn,
       minutes:climbMin+cruiseMin+downMin}
   }
-  return {altitude,valid,tod,goal,top,at,climb,unsupported,breaks:climb?.breaks??[]}
+  return {altitude,valid,tod,goal,top,at,climb,unsupported,breaks,level}
 }

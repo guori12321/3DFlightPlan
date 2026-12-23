@@ -1,4 +1,4 @@
-import {stagedProfile} from './performance.mjs?v=plan1'
+import {stagedProfile} from './performance.mjs?v=arrival2'
 export {stagedProfile as profile}
 export function locationAt(points,d){
   const i=points.findLastIndex((v,j)=>v.at<=d&&j<points.length-1)

@@ -1,5 +1,5 @@
 import {fuelPlan} from './fuel.mjs?v=plan1'
-import {locationAt} from './model.mjs?v=plan1'
+import {locationAt} from './model.mjs?v=arrival2'
 import {parse} from './route.mjs'
 
 export function vector([x,y],[u,v]){
@@ -227,6 +227,7 @@ export function renderWind(body,s){
     const id=choose.value
     const [from,kt,gust]=fields.map(x=>x.value&&x.checkValidity()?x.valueAsNumber:NaN)
     const rows=runwayWinds(Object.values(s.runways[id]||s.runways['K'+id]),from,kt,fields[2].value?gust:kt)
+    s.saveWind?.(id,rows.length?{from,kt,gust:fields[2].value?gust:kt}:null)
     out.replaceChildren()
     if(!rows.length){out.append(el('p','Enter wind direction and speed; gust must be at least steady speed.'));return}
     for(const r of rows){
@@ -237,7 +238,12 @@ export function renderWind(body,s){
       out.append(card)
     }
   }
-  choose.onchange=()=>{for(const f of fields)f.value='';update()}
+  const restore=()=>{
+    const w=s.winds?.get(choose.value)
+    fields.forEach((f,i)=>f.value=[w?.from,w?.kt,w?.gust][i]??'')
+  }
+  restore()
+  choose.onchange=()=>{restore();update()}
   controls.oninput=update
   update()
 }
