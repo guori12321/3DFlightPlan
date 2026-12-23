@@ -2,11 +2,13 @@
 
 **Fly it before you fly it.** [Open the free 3D route preview](https://guori12321.github.io/3DFlightPlan/)
 
-Paste your route or compare drafts between two US airports. Rehearse with C172S or PA-28-181 profiles and optional weather at estimated arrival times. Orbit the aircraft at its simulated altitude. See how the route passes over ridges and under airspace shelves, then compare the same spot on the terrain profile and an FAA sectional. Ask the airport brief in English or Chinese about descent timing, airspace crossings, local wind and noise cautions, parking and fuel. Follow a [guided Columbia rehearsal in Chinese](https://guori12321.github.io/3DFlightPlan/#guide=O22) to compare climb paths and explore the route one stage at a time. Open the leg-by-leg navlog, compare nearby airports, check runway wind components, and exchange GPX routes. Flight prep adds cruise wind correction, weight and balance, C172S and Archer II runway estimates, daylight, diversion fuel and optional radar, station and notice layers. No installation or sign-in required.
+Paste your route or compare drafts between two US airports. Rehearse with C172S or PA-28-181 profiles and optional weather at estimated arrival times. Orbit the aircraft at its simulated altitude. Map credits start collapsed to leave more room for the terrain readouts. See how the route passes over ridges and under airspace shelves, then compare the same spot on the terrain profile and an FAA sectional. Ask the airport brief in English or Chinese about descent timing, airspace crossings, local wind and noise cautions, parking and fuel. Follow a [guided Columbia rehearsal in Chinese](https://guori12321.github.io/3DFlightPlan/#guide=O22) to compare climb paths and explore the route one stage at a time. Open the leg-by-leg navlog, compare nearby airports, check runway wind components, and exchange GPX routes. Flight prep adds cruise wind correction, weight and balance, C172S and Archer II runway estimates, daylight, diversion fuel and optional radar, station and notice layers. No installation or sign-in required.
 
 ![East Bay Chase view showing the airborne track, its projection on the hills, the nearest Delta layer with a dashed ground footprint, the FAA sectional and the route profile](docs/screenshots/chase.jpg)
 
 ### Try a route
+
+Select **ⓘ** at the lower left of the 3D map to show or collapse the imagery, terrain and map credits. The FAA sectional has its own attribution.
 
 1. Open **Flight plan** (**Plan** on phones). Paste the route including both endpoints, for example `KRHV VPCAL KLVK SALAD VPWAL KCCR SGD O69`.
 2. Choose **Quick view** for an immediate preview without a weather request to start in aircraft lock, then **Fly**. Click a waypoint or drag across the profile to inspect a ridge. The amber line shows sampled ground elevations, not the highest terrain on either side.

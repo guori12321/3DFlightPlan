@@ -419,6 +419,20 @@ async function init(){
     ]}})
   camera=controls(map,schedule,()=>switchCamera('chase'))
   map.addControl(new maplibregl.AttributionControl({compact:true}),'bottom-left')
+  // MapLibre 5.15 opens compact credits when the first source arrives.
+  // Collapse once, then leave the native disclosure entirely to the user.
+  const credits=$('map').querySelector('details.maplibregl-ctrl-attrib')
+  if(credits){
+    const initial=new MutationObserver(collapseCredits)
+    function collapseCredits(){
+      if(!credits.classList.contains('maplibregl-compact-show'))return
+      initial.disconnect()
+      credits.open=false
+      credits.classList.remove('maplibregl-compact-show')
+    }
+    initial.observe(credits,{attributes:true,attributeFilter:['class']})
+    collapseCredits()
+  }
   map.on('error',e=>e.sourceId==='landmarks'?$('landmarkNote').hidden=false:notice('Some map data unavailable. Check connection or reload.'))
   map.on('render',drawAirPath)
   map.on('dragstart',unlock)
