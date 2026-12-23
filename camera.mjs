@@ -76,7 +76,7 @@ export function controls(map,schedule,reset){
   const pointers=new Map()
   const handlers=['dragPan','dragRotate','scrollZoom','boxZoom','doubleClickZoom',
     'touchZoomRotate','touchPitch','keyboard']
-  let locked=false,moved=false,lastTap=null,ignoreUntil=0
+  let locked=false,northUp=false,moved=false,lastTap=null,ignoreUntil=0
   let maxZoom=15
   let view=preset('chase'),transition=null,base,origin,span
   const excluded=e=>e.target.closest('button,a,input,select,textarea,.maplibregl-ctrl')
@@ -122,7 +122,7 @@ export function controls(map,schedule,reset){
     moved=true
     if(!root.hasPointerCapture(e.pointerId))root.setPointerCapture(e.pointerId)
     root.classList.add('dragging-view')
-    if(pointers.size===1)view=orbit(base,dx,dy)
+    if(pointers.size===1)view=orbit(base,northUp?0:dx,dy)
     else if(span<=8)anchor()
     else {
       view=orbit(base,0,0,Math.max(8,spread())/span)
@@ -175,6 +175,10 @@ export function controls(map,schedule,reset){
       view={...view,zoom:maxZoom}
       if(pointers.size)anchor()
     },
+    // Keep the relative orbit intact while the map faces chart north.
+    get northUp(){return northUp},
+    setNorthUp(on){northUp=on},
+    bearing(course){return northUp?0:course+view.yaw},
     get state(){return view},
     get ignoreClick(){return ignore()},
     advance(now){

@@ -53,6 +53,11 @@ main #map,main.withChart #map,#instruments{position:absolute;inset:0 var(--panel
 #orbitTools{bottom:12px;right:12px;flex-direction:column;align-items:end}
 #viewTools button,#orbitTools button{min-height:36px;min-width:36px;background:#0d2536ee;border-color:#6e8a9a;color:#f7ffff;padding:3px 8px;font-size:20px}
 #orbitTools button{font-size:12px}
+#viewTools #northUp{position:relative;display:grid;place-items:center;padding:0;font:800 12px/1 system-ui;border-radius:50%;aspect-ratio:1}
+#northUp svg{position:absolute;inset:1px;width:calc(100% - 2px);height:calc(100% - 2px)}
+#viewTools #northUp[aria-pressed=true]{background:#75e5ce;border-color:#b4fff0;color:#0b2833;opacity:1}
+#northUp[aria-pressed=true] path:first-child{fill:#a12820}
+#northUp:disabled{cursor:default}
 #angles,#viewHint{font:600 11px system-ui;background:#0a1d2eee;padding:5px 9px;border-radius:7px;color:#cbece9;pointer-events:none}
 #viewHint{position:absolute;top:14px;left:50%;transform:translateX(-50%);max-width:38%;text-align:center}
 #viewTools button:hover,#orbitTools button:hover{color:#67e8d2;border-color:#67e8d2}
@@ -271,7 +276,12 @@ main aside #range:not(:empty){min-height:var(--status);width:100%;white-space:no
   #aglBox{left:31px;transform:none}
   #orbitTools{bottom:5px}
 }
-@container(max-width:490px) and (max-height:250px){#orbitTools{right:5px}}
+@container(max-width:490px) and (max-height:250px){#orbitTools{right:42px}}
+@container(max-height:285px){
+  #viewTools{gap:2px;top:4px;right:4px}
+  #viewTools button{min-height:32px;min-width:32px;padding:1px 5px}
+  #orbitTools{right:42px;bottom:4px}
+}
 @container(max-width:410px){#map:has(.maplibregl-compact-show) + #instruments #orbitTools{bottom:5px;right:4px}}
 @container(max-width:350px){#map:has(.maplibregl-compact-show) + #instruments #orbitTools{bottom:130px}}
 @media(max-width:700px) and (orientation:portrait){

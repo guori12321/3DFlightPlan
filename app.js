@@ -20,7 +20,7 @@ let drill=null,returnAt=0
 import {nearest,tone,tones,readout,sameLayer} from './nearest.mjs?v=dash1'
 import {sections} from './sections.mjs?v=dash1'
 import {parse} from './route.mjs'
-import {controls, courseAt, wrap, frameQueue, motionQuality} from './camera.mjs?v=air6'
+import {controls, courseAt, wrap, frameQueue, motionQuality} from './camera.mjs?v=north1'
 import {drawVolumes,palette} from './volumes.mjs?v=dash1'
 import {airPaths,chaseScale,stations,meters,perspective} from './airpath.mjs?v=warn1'
 import {drawAircraft} from './aircraft.mjs'
@@ -128,7 +128,7 @@ function seek(distance){
   updateHUD()
 }
 function positionCamera(pos){
-  const {yaw,pitch,zoom}=camera.state
+  const {pitch,zoom}=camera.state
   const dw=points.find(p=>p.pattern)
   const close=drill?Math.min(1,Math.max(0,(pitch-20)/35)):dw?Math.max(0,Math.min(1,(d-dw.at+2)/2))*Math.max(0,Math.min(1,(pitch-22)/45)):0
   const altitude=prof.altitude(d)
@@ -138,7 +138,7 @@ function positionCamera(pos){
   const offset=chaseScale(pos[1],map.getContainer().clientHeight,map.getVerticalFieldOfView(),close)
   camera.limitZoom(16-offset)
   const scale=Math.max(6,Math.min(16,zoom+offset))
-  map.jumpTo({center:pos,bearing:course+yaw,pitch,zoom:scale,...(valid?{elevation:meters(altitude)}:{})})
+  map.jumpTo({center:pos,bearing:camera.bearing(course),pitch,zoom:scale,...(valid?{elevation:meters(altitude)}:{})})
   displayView()
 }
 function releaseHeight(){
@@ -175,7 +175,7 @@ function drawAirPath(){
   $('airUnknown').setAttribute('d',unknown)
   $('airConflict').setAttribute('d',below)
   const x=width/2,y=height/2
-  $('sight').setAttribute('d',mode==='ahead'?'M'+(x-19)+' '+y+'h12m14 0h12M'+x+' '+(y-5)+'v10':'')
+  $('sight').setAttribute('d',mode==='ahead'&&!camera.northUp?'M'+(x-19)+' '+y+'h12m14 0h12M'+x+' '+(y-5)+'v10':'')
   // Use the terrain mesh for the endpoint; the HUD's separate DEM may be coarser.
   const foot=map.project(center),ground=sample(center)
   const show=Number.isFinite(ground)&&Number.isFinite(foot.y)&&Math.abs(foot.y-y)>3
@@ -192,7 +192,7 @@ function drawAirPath(){
 function placeLabels({width:w,height:h,center},route,boxes){
   const compact=w<700
   if(route)boxes.push([w/2-65,h/2-41,w/2+65,h/2+40])
-  boxes.push([0,0,compact?116:159,compact?82:109],[w-(compact?226:262),0,w,100],[w-130,h-118,w,h])
+  boxes.push([0,0,compact?116:159,compact?82:109],[w-(compact?226:262),0,w,100],[w-130,h-118,w,h],[w-51,0,w,174])
   if(!$('tripBrief').hidden&&$('tripBrief').dataset.view==='dest'){
     const hud=$('aglBox').getBoundingClientRect(),mapBox=$('instruments').getBoundingClientRect()
     boxes.push([hud.left-mapBox.left,hud.top-mapBox.top,hud.right-mapBox.left,hud.bottom-mapBox.top])
@@ -219,21 +219,32 @@ function placeLabels({width:w,height:h,center},route,boxes){
     if(shift&&el.style.translate!==shift)el.style.translate=shift
   }
 }
+function updateCompass(){
+  const button=$('northUp'),bearing=map.getBearing()
+  $('compassNeedle').style.transform='rotate('+(-bearing)+'deg)'
+  const active=flat?Math.abs(bearing)<.01:camera.northUp
+  if(button.getAttribute('aria-pressed')!==String(active)){
+    button.setAttribute('aria-pressed',String(active))
+    button.title=active?'Return to aircraft orientation (N)':'North up · match the FAA chart (N)'
+  }
+  button.disabled=flat&&active
+}
 let lastAngle,lastPitch,lastMode
 function displayView(){
   const locked=follow&&!flat
   const airborne=locked&&prof.valid&&Number.isFinite(prof.altitude(d))
-  const chase=airborne&&mode!=='ahead'
+  updateCompass()
+  const chase=airborne&&(mode!=='ahead'||camera.northUp)
   const angle=wrap(map.getBearing()-course),pitch=map.getPitch()
   if(chase&&(lastAngle!==angle||lastPitch!==pitch)){
     drawAircraft($('chasePlane'),angle,pitch)
     lastAngle=angle;lastPitch=pitch
   }
   const yaw=Math.round(angle)
-  const where=yaw===0?'Ahead':Math.abs(yaw)+'° '+(yaw>0?'R':'L')
+  const where=camera.northUp?'North up':yaw===0?'Ahead':Math.abs(yaw)+'° '+(yaw>0?'R':'L')
   const label=locked&&!airborne?'Ground trace only':locked?where+' · '+Math.round(90-pitch)+'° down':flat?'North up':'Free map'
   if($('angles').textContent!==label)$('angles').textContent=label
-  const key=locked?mode+airborne:flat?'flat':'free'
+  const key=locked?mode+airborne+camera.northUp:flat?'flat':'free'
   if(key===lastMode)return
   const changedFlat=key==='flat'||lastMode==='flat'
   lastMode=key
@@ -246,17 +257,18 @@ function displayView(){
   if(!airborne)plane.setLngLat(locationAt(points,d)).setRotation(course-90)
   $('panView').textContent=locked?'Free pan':'Rejoin'
   for(const [id,name] of [['follow','chase'],['forward','ahead'],['topView','top']]){
-    const on=locked&&name===mode
+    const on=locked&&name===mode&&(!camera.northUp||name==='top')
     $(id).classList.toggle('on',on)
     $(id).setAttribute('aria-pressed',String(on))
   }
   $('overview').classList.toggle('on',!follow&&!flat)
 }
-function switchCamera(name){
+function switchCamera(name,keepNorth=false){
   if(!total)return
   clearTimeout(airspaceTimer)
   airspacePopup?.remove()
   closePane()
+  if(!keepNorth)camera.setNorthUp(false)
   camera.setMode(name,follow&&!flat)
   mode=name;flat=false;follow=true
   $('flat').textContent='2D'
@@ -373,7 +385,16 @@ $('slider').oninput=e=>scrub(total*e.target.value/10000)
 $('overview').onclick=overview
 $('follow').onclick=()=>switchCamera('chase')
 $('forward').onclick=()=>switchCamera('ahead')
-$('topView').onclick=()=>switchCamera('top')
+$('topView').onclick=()=>switchCamera('top',true)
+$('northUp').onclick=()=>{
+  if(!total)return
+  if(!flat)camera.setNorthUp(!camera.northUp)
+  if(follow&&!flat)positionCamera(locationAt(points,d))
+  else {
+    map.jumpTo({bearing:flat?0:camera.bearing(course)})
+    updateCompass()
+  }
+}
 $('panView').onclick=()=>{
   if(!total)return
   if(follow&&!flat)unlock()
@@ -436,7 +457,10 @@ async function init(){
   map.on('error',e=>e.sourceId==='landmarks'?$('landmarkNote').hidden=false:notice('Some map data unavailable. Check connection or reload.'))
   map.on('render',drawAirPath)
   map.on('dragstart',unlock)
-  map.on('rotatestart',e=>{if(e.originalEvent)unlock()})
+  map.on('rotate',updateCompass)
+  map.on('rotatestart',e=>{
+    if(e.originalEvent){camera.setNorthUp(false);unlock()}
+  })
   map.once('style.load',()=>{
     notice('');setupLayers()
     const options=guideOptions(location.hash)
@@ -682,7 +706,7 @@ for(const mode of ['departure','arrival','lap'])$(mode).onclick=()=>{
   catch(e){$('patternInfo').textContent=e.message;return}
   $('trip').textContent=code+' '+drill.r+' · '+drill.name+' traffic'
   preview(true)
-  switchCamera('top')
+  switchCamera('top',true)
   if(chart)refreshChart(true)
 }
 $('backRoute').onclick=()=>{
@@ -762,7 +786,7 @@ function viewEnd(arrival){
   const p=arrival?points.find(v=>v.pattern):points[0]
   if(!p||drill)return
   pause()
-  switchCamera('top')
+  switchCamera('top',true)
   seek(p.at)
   setFollow(true)
   if(chart&&!$('chart').hidden)chart.setView(latlon(p.p),12,{animate:false})
@@ -803,6 +827,7 @@ $('hidePlan').onclick=()=>{closePane();$('toggle').focus()}
 $('miniToggle').onclick=()=>toggleChart($('chart').hidden)
 document.addEventListener('keydown',e=>{
   if(!e.target.closest('input,textarea,select')&&!e.metaKey&&!e.altKey&&!e.ctrlKey){
+    if(e.key.toLowerCase()==='n'&&!e.repeat){$('northUp').click();return}
     if(e.key.toLowerCase()==='r'){switchCamera('chase');return}
     if(['+','=','-'].includes(e.key)){camera?.zoom(e.key==='-'?-.45:.45);return}
   }
@@ -1507,7 +1532,7 @@ function startGuide(initialVia){
       if(innerWidth<=1100)toggleChart(false)
     },
     jump(at,top){
-      pause();switchCamera(top?'top':'chase')
+      pause();switchCamera(top?'top':'chase',true)
       seek(at)
       if(chart&&!$('chart').hidden){
         setFollow(true)
