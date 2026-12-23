@@ -2,7 +2,7 @@
 
 **Fly it before you fly it.** [Open the free 3D route preview](https://guori12321.github.io/3DFlightPlan/)
 
-Paste your route or compare drafts between two US airports. Rehearse with C172S or PA-28-181 profiles and optional weather at estimated arrival times. Orbit the aircraft at its simulated altitude. See how the route passes over ridges and under airspace shelves, then compare the same spot on the terrain profile and an FAA sectional. Ask the airport brief in English or Chinese about descent timing, airspace crossings, local wind and noise cautions, parking and fuel. Open the leg-by-leg navlog, compare nearby airports, check runway wind components, and exchange GPX routes. Flight prep adds cruise wind correction, weight and balance, C172S and Archer II runway estimates, daylight, diversion fuel and optional radar, station and notice layers. No installation or sign-in required.
+Paste your route or compare drafts between two US airports. Rehearse with C172S or PA-28-181 profiles and optional weather at estimated arrival times. Orbit the aircraft at its simulated altitude. See how the route passes over ridges and under airspace shelves, then compare the same spot on the terrain profile and an FAA sectional. Ask the airport brief in English or Chinese about descent timing, airspace crossings, local wind and noise cautions, parking and fuel. Follow a [guided Columbia rehearsal in Chinese](https://guori12321.github.io/3DFlightPlan/#guide=O22) to explore the route one stage at a time. Open the leg-by-leg navlog, compare nearby airports, check runway wind components, and exchange GPX routes. Flight prep adds cruise wind correction, weight and balance, C172S and Archer II runway estimates, daylight, diversion fuel and optional radar, station and notice layers. No installation or sign-in required.
 
 ![East Bay Chase view showing the airborne track, its projection on the hills, the nearest Delta layer with a dashed ground footprint, the FAA sectional and the route profile](docs/screenshots/chase.jpg)
 
@@ -98,6 +98,16 @@ Select **Pattern → View arrival** on the example route to inspect Petaluma. **
 - **Other fields** stay unmodified until you choose a runway. Where paired ends and traffic flags exist, add an illustrative departure or arrival. No live runway selection. A generic climb gate, entry, radius and descent are modeling choices, not traffic-pattern instructions. Verify pattern suitability, performance, airspace, traffic, weather and runway availability independently. Modeled climb segments omit acceleration and the ground roll. Check [FAA AC 90-66C](https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_90-66C.pdf) and airport-specific procedures.
 
 ![PA-28 preview of KRHV to O22 showing a Chinese descent question, modeled 45-degree entry, sectional and terrain warnings](docs/screenshots/columbia.jpg)
+
+#### Columbia walkthrough · 中文分段预演
+
+Open the [KRHV → O22 example](https://guori12321.github.io/3DFlightPlan/#guide=O22). It uses an Archer II trial profile at 5,500 ft MSL with a direct connector. **The example triggers low terrain margins during climb. Do not fly this sketch.** Select the warning to inspect the affected points. The guide withholds descent cues when the terrain scan is incomplete or flags a low margin.
+
+Choose any of nine stages or **下一步** to move the aircraft and chart. Compare **17 右** and **35 左** to recompute the path and timing. **定位** returns to the selected stage. **收起** hides the guide and **讲解** restores it. Use **Brief** for wind components and the airport reference. Editing the flight profile exits the guided example.
+
+The default guide uses elapsed time. An optional fragment parameter `&utc=YYYY-MM-DDTHH:mmZ` supplies a UTC takeoff minute and displays Pacific times. The fragment is visible to anyone with the link. Select **查看沿途逐小时天气** to request NWS hourly surface forecasts at rounded route points. Recheck after changing runway. Weather does not determine the runway or correct the simulated groundspeed. Check [Flight Service](https://www.1800wxbrief.com/Website/), current charts, notices, weather and aircraft performance independently.
+
+![Chinese walkthrough of the public Columbia example showing the 45-degree segment, downwind, terrain alerts and FAA chart](docs/screenshots/columbia-guide.jpg)
 
 ![Petaluma 29 right traffic rehearsal with curved entry, downwind, base and final in the 3D view and sectional](docs/screenshots/petaluma.jpg)
 

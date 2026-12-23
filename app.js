@@ -1,3 +1,5 @@
+import {guideOptions,mountGuide} from './guide.mjs?v=guide1'
+let guide
 import {localNotes} from './arrival.mjs?v=arrival2'
 const winds=new Map()
 let terrainStatus='Sampling terrain',holdTOD=true
@@ -422,8 +424,19 @@ async function init(){
   map.on('dragstart',unlock)
   map.on('rotatestart',e=>{if(e.originalEvent)unlock()})
   map.once('style.load',()=>{
-    notice('');setupLayers();preview()
+    notice('');setupLayers()
+    const options=guideOptions(location.hash)
+    if(options){
+      $('route').value='KRHV O22'
+      $('usePA').click()
+      $('alt').value=5500
+      $('timeZone').value='utc'
+      $('departureTime').value=options.start==null?'':new Date(options.start).toISOString().slice(0,16)
+      updateTime()
+    }
+    preview()
     if(innerWidth>=1101&&innerHeight>=650)toggleChart(true)
+    if(options&&prof?.valid&&points.at(-1)?.id==='O22'){startGuide();return}
     if(total){
       follow=true;seek(Math.min(total*.25,18.5))
       $('viewHint').hidden=false
@@ -677,6 +690,7 @@ function readSettings(){
 }
 function refresh(){
   if(!total)return
+  guide?.remove();guide=null
   clearTimed()
   hideBrief()
   const prev=cfg
@@ -1110,6 +1124,7 @@ function publishRisks(){
   else if(!prof.valid)$('profile').textContent=reason+' · TOD & glide off'
   else if(incomplete||out.length)$('profile').textContent=warning+' · TOD withheld'
   else $('profile').textContent=prof.goal==null?'No destination elevation':('Target '+prof.goal+' ft MSL · TOD '+(total-prof.tod).toFixed(1)+' NM to end · verify independently')
+  guide?.render()
   showEvents()
   if(chart)refreshChart()
 }
@@ -1147,7 +1162,7 @@ function syncDraft(){
   $('jumpOut').disabled=dirty||!$('outRunway').value
   $('jumpIn').disabled=dirty||!$('join').value
 }
-$('route').oninput=()=>{clearComparison();syncDraft()}
+$('route').oninput=()=>{guide?.remove();guide=null;clearComparison();syncDraft()}
 $('useReports').onchange=clearComparison
 const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
 import {loadForecasts,timedWeather,stamp} from './forecast.mjs?v=arrival2'
@@ -1157,6 +1172,7 @@ function takeoff(){
   return t?Date.parse(t+($('timeZone').value==='utc'?'Z':'')):null
 }
 function updateTime(){
+  guide?.remove();guide=null
   clearComparison()
   const t=takeoff()
   if(departureUTC!==null&&t!==departureUTC){clearTimed();if(chart)refreshChart();updateHUD(true)}
@@ -1416,3 +1432,62 @@ const prep=setupDispatch(load,()=>({map,chart,points,prof,cfg,fields,total,d,fue
   jump(at){closePane();hideBrief();follow=true;seek(at)}
 }))
 init().catch(e=>{notice('Preview unavailable. Use a modern WebGL 2 browser.');fail(e)})
+
+
+matchMedia('(max-width:1100px)').addEventListener('change',e=>{
+  if(e.matches&&guide&&!$('tripBrief').hidden&&$('tripBrief').dataset.view==='guide')toggleChart(false)
+})
+function startGuide(){
+  const start=takeoff()
+  const brief=$('openBrief'),normalBrief=brief.onclick
+  brief.onclick=()=>{
+    if($('tripBrief').dataset.view==='guide')hideBrief()
+    normalBrief()
+  }
+  function resetClock(){
+    useTimed({wx:{marks:[]}},start)
+    updateHUD(true)
+  }
+  resetClock()
+  const instance=mountGuide({
+    state:()=>({points,prof,cfg,db,total,fuel,runways,bands:allBands,holdTOD,checked,start,marks:timedMarks,
+      incomplete:flankMissing||!checked||samples.some(p=>!Number.isFinite(p.height)),
+      terrain:events.filter(e=>e.kind==='TERRAIN').map(e=>{
+        const sample=samples.find(p=>p.at===e.at)
+        return {at:e.at,gap:prof.altitude(e.at)-sample.height}
+      })}),
+    hide:hideBrief,
+    prepare(){
+      hideBrief();closePane();pause()
+      if(!$('radio').hidden)showRadio(false)
+      if(innerWidth<=1100)toggleChart(false)
+    },
+    jump(at,top){
+      pause();switchCamera(top?'top':'chase')
+      seek(at)
+      if(chart&&!$('chart').hidden){
+        setFollow(true)
+        chart.setView(latlon(locationAt(points,at)),top?12:10,{animate:false})
+      }
+    },
+    change(id){
+      guide=null
+      $('join').value=id
+      preview()
+      resetClock()
+      guide=instance
+    },
+    async forecast(){
+      const row={points,nm:total,p:prof}
+      const grids=await loadForecasts([row],AbortSignal.timeout(25000),()=>{})
+      if(guide!==instance||prof!==row.p)return false
+      const wx=timedWeather(row,grids,start)
+      useTimed({wx},start)
+      if(chart)refreshChart()
+      updateHUD(true)
+      return wx.marks.some(m=>m.level>=0)
+    }
+  })
+  guide=instance
+  guide.open()
+}

@@ -525,3 +525,44 @@ main .paneTitle button.hidePanel:hover{border-color:#7496a9;background:#214054;c
 .briefAnswer{border-left:3px solid #75e5ce;background:#102e3e;border-radius:6px;padding:10px 12px;margin:10px 0;overflow-wrap:anywhere}
 #tripBrief .briefAnswer small{color:#84e2cd;font-weight:650}
 #tripBrief .briefAnswer p{margin:5px 0 0;line-height:1.6}
+
+/* Opt-in Columbia walkthrough. The regular Brief stays available. */
+#tripBrief:not([data-view=guide]) #walkthrough,
+#tripBrief[data-view=guide] :is(.briefHead,#briefBody){display:none}
+body:has(#tripBrief[data-view=guide]:not([hidden])) #guideToggle,
+#walkthrough [aria-pressed=true]{background:#75e5ce;color:#102535}
+#walkthrough{padding:4px 0;font-variant-numeric:tabular-nums}
+#walkthrough button{font-size:13px;padding:8px 10px}
+.guideBar,.guideLinks{display:flex;align-items:center;gap:6px;margin:10px 0 6px}
+.guideBar b{margin-right:auto;font-size:16px}
+.guideSteps{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;padding:4px 0 10px;border-bottom:1px solid #345366}
+#walkthrough .guideSteps button{text-align:left;padding:9px 4px 9px 8px;white-space:normal}
+#walkthrough .guideWarn,#walkthrough .guideSpot{display:block;width:100%;text-align:left;white-space:normal;line-height:1.5;margin:8px 0}
+#walkthrough .guideWarn{background:#432e27;color:#ffbe95;border:1px solid #905646;font-size:12px}
+#walkthrough .guideSpot{background:#16374a;color:#91efdc}
+#walkthrough p{font-size:14px;line-height:1.65;color:#dfedf5;margin:11px 0}
+#walkthrough .guideLinks{flex-wrap:wrap;margin:6px 0}
+#walkthrough a{font-size:12px;padding:7px 9px}
+.guideWx{padding:10px 0;border-top:1px solid #345366}
+.guideWx small{margin-top:6px}
+@media(max-width:1180px){
+  header:has(#guideToggle) #trip{display:none}
+}
+@media(max-width:760px){
+  header:has(#guideToggle) :is(#tools,#views) button{padding:5px;font-size:11px}
+  header:has(#guideToggle) #compact{display:none}
+}
+@media(max-width:700px) and (orientation:portrait){
+  main:has(#tripBrief[data-view=guide]:not([hidden])) :is(aside,#mini){display:none}
+  main:has(#tripBrief[data-view=guide]:not([hidden])) :is(#map,#instruments){bottom:58%}
+  #tripBrief[data-view=guide]:not([hidden]){inset:43% 5px 4px;width:auto;padding:0 10px 14px}
+  #walkthrough .guideSteps button{padding:7px 5px;font-size:12px;text-align:center}
+}
+@container (max-width:840px) {
+  main:has(#tripBrief[data-view=guide]:not([hidden])) #map:has(.maplibregl-compact-show) + #instruments #aglBox{bottom:70px}
+}
+@media(min-width:701px) and (max-width:1100px){
+  main:has(#tripBrief[data-view=guide]:not([hidden])) :is(#map,#instruments,aside){left:min(396px,45vw)}
+  #tripBrief[data-view=guide]:not([hidden]){width:min(380px,calc(45vw - 16px));padding-inline:10px}
+  #walkthrough .guideSteps button{padding-inline:3px;text-align:center}
+}
