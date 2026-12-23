@@ -48,3 +48,53 @@ for(const side of ['R','L']){
     assert.ok(warnings[3].lines[1].includes('暂停'))
   })
 }
+
+import {guideRoute,climbMargins} from './guide.mjs'
+import {crossings} from './arrival.mjs'
+import {sections} from './sections.mjs'
+test('Only named terrain examples can alter the walkthrough',()=>{
+  for(const via of ['VPCAL','VPBAV']){
+    const options=guideOptions('#guide=O22&via='+via+'&utc=2025-02-10T15:15Z')
+    assert.equal(guideRoute(options.via),'KRHV '+via+' O22')
+    assert.equal(options.start,Date.parse('2025-02-10T15:15Z'))
+  }
+  assert.equal(guideRoute(guideOptions('#guide=O22&via=KRHV%20O69').via),'KRHV O22')
+  assert.equal(guideRoute('bogus'),'KRHV O22')
+})
+
+test('Climb comparison keeps center and flank minima separate and rejects missing samples',()=>{
+  const prof={valid:true,altitude:()=>2000}
+  const track=Array.from({length:53},(_,i)=>({at:4.9+i/10,height:i===0?3000:i===3?1200:1100,nearby:i===52?4000:i===22?2300:900}))
+  const result=climbMargins(track,prof)
+  assert.equal(result.center,800)
+  assert.equal(result.side,-300)
+  assert.equal(result.at,track[3].at)
+  assert.equal(result.sideAt,track[22].at)
+  assert.equal(climbMargins(track.slice(4),prof),null)
+  assert.equal(climbMargins(track.filter((s,i)=>i!==20),prof),null)
+  assert.equal(climbMargins(track,{valid:false}),null)
+  track[30].nearby=NaN
+  assert.equal(climbMargins(track,prof),null)
+})
+
+test('Both detours rebuild each paved pattern, airspace and clock from the same Archer settings',()=>{
+  const air=load('airspace')
+  for(const via of ['VPCAL','VPBAV'])for(const side of ['R','L']){
+    const arrival=runways.O22['17/35'].slice()
+    if(side==='L')arrival.reverse()
+    const points=withArrival(withDeparture(parse(guideRoute(via),db),out,fields.KRHV,cfg),arrival,side)
+    const prof=profile(points,fields,cfg),total=points.at(-1).at
+    const bands=sections(points,air)
+    const s={db,runways,points,prof,total,cfg,fuel:{...cfg,reserveMin:60},bands,terrain:[],holdTOD:false,start:null,
+      comparisons:[{via,margins:{at:5.2,sideAt:5.1,center:700,side:600}}]}
+    const steps=guideSteps(s)
+    assert.ok(prof.valid&&total>85&&prof.at(total).minutes>48)
+    assert.equal(points.filter(p=>p.id===via).length,1)
+    assert.ok(steps[0].lines[0].includes(via))
+    assert.equal(steps[2].at,5.2)
+    assert.equal(steps[2].spots[2][1],points.find(p=>p.id===via).at)
+    assert.ok(steps[6].lines[0].includes(arrival[0][0]))
+    const hits=crossings(s).filter(row=>row.spans.length)
+    assert.deepEqual(hits.map(row=>row.code),['KRHV'])
+  }
+})

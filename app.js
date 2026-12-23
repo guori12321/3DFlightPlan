@@ -1,4 +1,4 @@
-import {guideOptions,mountGuide} from './guide.mjs?v=guide1'
+import {guideOptions,guideRoutes,guideRoute,climbMargins,mountGuide} from './guide.mjs?v=terrain1'
 let guide
 import {localNotes} from './arrival.mjs?v=arrival2'
 const winds=new Map()
@@ -427,7 +427,7 @@ async function init(){
     notice('');setupLayers()
     const options=guideOptions(location.hash)
     if(options){
-      $('route').value='KRHV O22'
+      $('route').value=guideRoute(options.via)
       $('usePA').click()
       $('alt').value=5500
       $('timeZone').value='utc'
@@ -436,7 +436,7 @@ async function init(){
     }
     preview()
     if(innerWidth>=1101&&innerHeight>=650)toggleChart(true)
-    if(options&&prof?.valid&&points.at(-1)?.id==='O22'){startGuide();return}
+    if(options&&prof?.valid&&points.at(-1)?.id==='O22'){startGuide(options.via);return}
     if(total){
       follow=true;seek(Math.min(total*.25,18.5))
       $('viewHint').hidden=false
@@ -1437,7 +1437,32 @@ init().catch(e=>{notice('Preview unavailable. Use a modern WebGL 2 browser.');fa
 matchMedia('(max-width:1100px)').addEventListener('change',e=>{
   if(e.matches&&guide&&!$('tripBrief').hidden&&$('tripBrief').dataset.view==='guide')toggleChart(false)
 })
-function startGuide(){
+function startGuide(initialVia){
+  let via=initialVia
+  // Use the same 0.1 NM stations and four flank offsets as scan(). Only
+  // the common departure window needs sampling for the other examples.
+  let comparisons=[]
+  async function compareClimbs(){
+    const current=prof
+    const rows=guideRoutes.map(id=>{
+      const route=terminalLegs(parse(guideRoute(id),db),cfg)
+      const path=profile(route,fields,cfg)
+      const track=stations(route,.1).filter(v=>v.at<10.2)
+      const segment=track.map((v,i)=>({...v,sides:flank(track,i)})).filter(s=>s.at>=5&&s.at<=10)
+      return {via:id,segment,path}
+    })
+    comparisons=rows.map(({via})=>({via}))
+    await Promise.all(rows.flatMap(row=>row.segment.flatMap(s=>[s.p,...s.sides].map(p=>warm(p,0)))))
+    if(guide!==instance||prof!==current)return
+    comparisons=rows.map(({via,path,segment})=>{
+      for(const s of segment){
+        s.height=sample(s.p)
+        s.nearby=Math.max(...s.sides.map(sample))
+      }
+      return {via,margins:climbMargins(segment,path)}
+    })
+    instance.render(d===5&&follow&&!playing)
+  }
   const start=takeoff()
   const brief=$('openBrief'),normalBrief=brief.onclick
   brief.onclick=()=>{
@@ -1450,7 +1475,12 @@ function startGuide(){
   }
   resetClock()
   const instance=mountGuide({
-    state:()=>({points,prof,cfg,db,total,fuel,runways,bands:allBands,holdTOD,checked,start,marks:timedMarks,
+    initialVia,
+    state:()=>({via,comparisons,points,prof,cfg,db,total,fuel,runways,bands:allBands,holdTOD,checked,start,marks:timedMarks,
+      terminalAlerts:checked?danger.events.filter(e=>(e.at<2||e.at>total-2)&&/^(Side terrain|Terrain) /.test(e.label)).map(e=>{
+        const point=samples.find(p=>p.at===e.at)
+        return {...e,gap:prof.altitude(e.at)-(e.label.startsWith('Side')?point.nearby:point.height)}
+      }):[],
       incomplete:flankMissing||!checked||samples.some(p=>!Number.isFinite(p.height)),
       terrain:events.filter(e=>e.kind==='TERRAIN').map(e=>{
         const sample=samples.find(p=>p.at===e.at)
@@ -1470,12 +1500,19 @@ function startGuide(){
         chart.setView(latlon(locationAt(points,at)),top?12:10,{animate:false})
       }
     },
-    change(id){
+    change(id,nextVia){
       guide=null
+      via=nextVia
+      $('route').value=guideRoute(via)
+      const hash=new URLSearchParams(location.hash.slice(1))
+      if(via)hash.set('via',via)
+      else hash.delete('via')
+      history.replaceState(null,'','#'+hash)
       $('join').value=id
       preview()
       resetClock()
       guide=instance
+      compareClimbs()
     },
     async forecast(){
       const row={points,nm:total,p:prof}
@@ -1489,5 +1526,6 @@ function startGuide(){
     }
   })
   guide=instance
+  compareClimbs()
   guide.open()
 }

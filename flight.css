@@ -566,3 +566,16 @@ body:has(#tripBrief[data-view=guide]:not([hidden])) #guideToggle,
   #tripBrief[data-view=guide]:not([hidden]){width:min(380px,calc(45vw - 16px));padding-inline:10px}
   #walkthrough .guideSteps button{padding-inline:3px;text-align:center}
 }
+#walkthrough .guideCompare{margin-top:10px;border-block:1px solid #345366;padding:8px 0}
+#walkthrough .guideCompare button{display:grid;grid-template-columns:.74fr 1fr 1fr;text-align:left;align-items:center;margin:5px 0;width:100%;font-size:12px;padding:8px 6px;white-space:normal}
+#walkthrough .guideCompare b{letter-spacing:.2px}
+.guideSteps select{display:none}
+@media(max-width:700px) and (orientation:portrait){
+  #walkthrough .guideSteps.onClimb{display:block;padding:0;border:none}
+  #walkthrough .guideSteps.onClimb button{display:none}
+  #walkthrough .guideSteps.onClimb select{display:block;width:100%;font-size:14px;padding:6px}
+  #walkthrough:has(.onClimb) .guideBar{margin:4px 0}
+  #walkthrough:has(.onClimb) .guideWarn{margin:5px 0;padding:5px}
+  #walkthrough .guideCompare{padding:4px 0;margin-top:5px}
+  #walkthrough .guideCompare button{padding:7px 5px}
+}
