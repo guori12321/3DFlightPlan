@@ -589,3 +589,28 @@ body:has(#tripBrief[data-view=guide]:not([hidden])) #guideToggle,
   #walkthrough .guideCompare{padding:4px 0;margin-top:5px}
   #walkthrough .guideCompare button{padding:7px 5px}
 }
+
+/* Language switch stays outside the scrolling tool groups. */
+header #language{flex:none;position:static;width:auto;margin:0;padding:6px 9px;min-height:34px;font-size:13px;color:#8cf2dd}
+@media(max-width:1060px){
+  header #tools,header #views{overflow-x:auto;scrollbar-width:none}
+  header #views{flex:none}
+  header #language{padding:4px;min-height:32px;font-size:11px}
+}
+@media(max-width:520px){
+  header #tools,header #views{gap:2px}
+  header:has(#guideToggle) :is(#tools,#views) button{padding-inline:3px;font-size:10px}
+  header:has(#guideToggle) #tools #toggle,header:has(#guideToggle) #views #miniToggle{font-size:0}
+  header #views #miniToggle:before{content:'Chart';font-size:10px}
+  header #tools #toggle:before{content:'Plan';font-size:10px}
+  :lang(zh) header #views #miniToggle:before{content:'航图'}
+  :lang(zh) header #tools #toggle:before{content:'计划'}
+  header #tools #toggle,header #views #miniToggle{font-size:0}
+}
+#detours small,#delayResult b{display:block;margin:7px 0;line-height:1.5}
+#delayResult b{color:#84e9d9}
+#delayResult.short b{color:#ff9b88}
+#trackResults article{margin:10px 0;padding:10px;background:#102636;border:1px solid #385469;border-radius:10px;font-size:13px;line-height:1.55}
+#trackResults canvas{width:100%;height:auto;display:block;position:static;background:#081925;border-radius:6px;margin:8px 0}
+#trackResults p{margin:5px 0;color:#9bf4df}
+#clearTracks[hidden]{display:none}

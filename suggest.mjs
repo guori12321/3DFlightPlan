@@ -135,7 +135,8 @@ export function rank(results,obs,now=Date.now()){
   return results.map(r=>{
     const wx=r.forecast??weatherFlags(r,obs,now)
     const cautions=[]
-    if(r.estimate?.margin<0)cautions.push('fuel short incl. reserve')
+    const short=(r.detour||r.estimate)?.margin<0
+    if(short)cautions.push(r.detour?'fuel short incl. detour and reserve':'fuel short incl. reserve')
     if(!r.valid)cautions.push('profile does not fit')
     if(r.missing||!Number.isFinite(r.low))cautions.push('terrain gaps')
     if(r.valid&&r.negative)cautions.push('below sampled terrain')
@@ -146,7 +147,7 @@ export function rank(results,obs,now=Date.now()){
     if(wx.issues.length)cautions.push('WX review: '+wx.issues.join(', '))
     const score=r.nm+4*r.entries.filter(e=>e.entry>0).length+Math.max(0,2000-r.low)/100+(r.estimate?.burn??0)+(r.alt??0)/2000
     const penalty=(!r.valid?1e6:0)+(r.missing||!Number.isFinite(r.low)?1e5:0)+(r.negative?50000:0)+
-      (r.estimate?.margin<0?30000:0)+(r.low<500?20000:0)+(r.entries.some(e=>e.kind==='B')?10000:0)+
+      (short?30000:0)+(r.low<500?20000:0)+(r.entries.some(e=>e.kind==='B')?10000:0)+
       (wx.issues.length?(wx.severity===2?15000:5000):0)+(r.close?2000:0)+(wx.missing?1000:0)
     return {...r,wx,cautions,score:penalty+score}
   }).sort((a,b)=>a.score-b.score)

@@ -10,12 +10,12 @@
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/relief-touch.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.css">
 <link rel="stylesheet" href="./style.css?v=relief1">
-<link rel="stylesheet" href="./flight.css?v=north1">
+<link rel="stylesheet" href="./flight.css?v=lang1">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
 <link rel="stylesheet" href="./dispatch.css?v=arch1">
-<script type="module" src="./app.js?v=north1"></script>
+<script type="module" src="./app.js?v=lang1"></script>
 </head>
 <body>
 <header><div class="brand"><img src="./assets/relief.png" alt="" width="36" height="36"><strong>3DFlightPlan</strong></div><nav id="tools" aria-label="Flight planning">
@@ -28,7 +28,7 @@
 <button id="compact" aria-label="Compact controls" aria-pressed="false">Focus</button>
 <button id="atc" aria-controls="radio" aria-expanded="false">ATC</button>
 <button id="miniToggle" aria-controls="chart" aria-expanded="false">VFR chart</button>
-</nav></header>
+</nav><button id="language" type="button" title="切换到中文" lang="zh-CN">中文</button></header>
 <main>
 <div id="map"></div>
 <div id="instruments">
@@ -87,6 +87,16 @@
 <button type="button" id="useCustom">Apply my aircraft</button><small id="airNote">Fill all aircraft fields before applying. Custom settings last for this tab session only.</small></details></details>
 <div class="row" id="planModes">
 <button id="ownRoute" aria-pressed="true">My route</button><button id="twoFields" aria-pressed="false">Two airports</button></div>
+<details id="detours">
+<summary>Detours &amp; actual tracks</summary>
+<small>Allow for traffic, terrain, airspace, weather or noise detours beyond the preview. Avoid counting turns already modeled.</small>
+<label>Extra minutes<input id="extraMinutes" type="number" min="0" max="180" step="1" value="0"></label>
+<div id="delayResult" aria-live="polite"></div>
+<small>Active preview plus extra time at cruise GPH. Separate from reserve. Playback, forecast times and base fuel stay unchanged.</small>
+<div class="toolRow"><label class="filePick">Compare KML<input type="file" id="trackInput" accept=".kml" multiple></label><button type="button" id="clearTracks" hidden>Clear tracks</button></div>
+<small>First two files only · one timed gx:Track per file. Local comparison only. No upload or saving. Estimates use the first and last sustained 40 kt segments (8 s). A past track cannot establish why a deviation occurred or whether it is safe.</small>
+<div id="trackResults" aria-live="polite"></div>
+</details>
 <form id="plan">
 <div id="ownInputs">
 <label for="route">ROUTE · US LOWER 48</label>
@@ -214,7 +224,7 @@ Space-separated airport, navaid and fix IDs, DCT or decimal lat,lon. Include bot
 </section>
 <div id="notice" role="status">Loading map…</div>
 <script>setTimeout(()=>{const el=document.getElementById('notice')
-if(el.textContent==='Loading map…'){const a=document.createElement('a');a.href=location.href;a.textContent='Retry';el.replaceChildren('Still loading map… ',a);el.style.pointerEvents='auto'}},14000)</script>
+if(['Loading map…','正在加载地图…'].includes(el.textContent)){const a=document.createElement('a');a.href=location.href;a.textContent='Retry';el.replaceChildren('Still loading map… ',a);el.style.pointerEvents='auto'}},14000)</script>
 <div id="radio" hidden>
 <div class="paneTitle"><b>ATC practice</b><button class="hidePanel" id="radioClose">Hide ATC</button></div>
 <small>REHEARSAL · NOT LIVE · NO AUTHORITY</small>

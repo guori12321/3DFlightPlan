@@ -32,6 +32,12 @@ for(const side of ['R','L']){
     const prof=profile(points,fields,cfg),total=points.at(-1).at
     const s={db,runways,points,prof,total,cfg,fuel:{...cfg,reserveMin:60},bands:[],terrain:[],holdTOD:false,start:null}
     const steps=guideSteps(s)
+    const en=guideSteps(s,'en')
+    assert.doesNotMatch(JSON.stringify(en),/[\u3400-\u9fff，。、]/)
+    const geometry=({at,spots,links})=>[at,spots?.map(v=>v[1]),links?.map(v=>v[1])]
+    assert.deepEqual(en.map(geometry),steps.map(geometry))
+    assert.match(en[6].lines[0],side==='R'?/right traffic/:/left traffic/)
+    assert.match(guideSteps({...s,holdTOD:true},'en')[3].lines[1],/withheld/)
     assert.equal(steps.length,9)
     for(const {at,spots} of steps){
       assert.ok(at>=0&&at<=total)

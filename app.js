@@ -1,4 +1,6 @@
-import {guideOptions,guideRoutes,guideRoute,climbMargins,mountGuide} from './guide.mjs?v=terrain1'
+import {setupLanguage} from './i18n.mjs?v=lang1'
+import {trackPanel,budget} from './track.mjs?v=lang1'
+import {guideOptions,guideRoutes,guideRoute,climbMargins,mountGuide} from './guide.mjs?v=lang1'
 let guide
 import {localNotes} from './arrival.mjs?v=arrival2'
 const winds=new Map()
@@ -11,7 +13,7 @@ import {fuelPlan} from './fuel.mjs?v=plan1'
 import {flank,evaluateProximity,groupAlerts,nextAlert} from './proximity.mjs?v=dash1'
 import {editor} from './edit-route.mjs?v=bay4'
 let routeEditor
-import {planRows,levels,stationsFor,compareLevels,rank} from './suggest.mjs?v=arrival2'
+import {planRows,levels,stationsFor,compareLevels,rank} from './suggest.mjs?v=lang1'
 import {landmarks,glyphs} from './landmarks.mjs?v=near3'
 import {calls} from './radio.mjs?v=arrival2'
 import {radioPanel} from './radio-panel.mjs?v=arrival2'
@@ -744,6 +746,7 @@ function refresh(){
     if(chart)refreshChart(true)
   }
   prof=drill?.profile||profile(points,fields,cfg)
+  renderTracks()
   prep.refresh()
   $('profile').textContent=!prof.valid?'Profile does not fit · adjust altitude, GS or rate.':(prof.goal==null?'No arrival elevation':('Target '+prof.goal+' ft MSL · TOD '+(total-prof.tod).toFixed(1)+' NM to end'))+' · terrain unchecked'
   radio.reset(calls(points,prof,reminders(points,airspace,prof,cfg.lead),db,drill),d)
@@ -882,7 +885,14 @@ $('range').onclick=()=>{
 }
 const fuelInputs=()=>Object.fromEntries([...document.querySelectorAll('#fuelPanel input')].map(e=>[e.id,e.value&&e.checkValidity()?Number(e.value):NaN]))
 let fuel=fuelInputs()
-$('fuelPanel').oninput=()=>{fuel=fuelInputs();clearComparison();updateHUD(true)}
+const language=setupLanguage(()=>{guide?.render();renderTracks()})
+const extraMinutes=()=>$('extraMinutes').checkValidity()?$('extraMinutes').valueAsNumber:NaN
+const renderTracks=trackPanel(()=>({
+  points:drill?[]:points,extra:extraMinutes(),gph:fuel.cruiseBurn,
+  estimate:prof&&total?fuelPlan(prof,total,cfg.gs,fuel):null
+}),language)
+$('extraMinutes').oninput=()=>{clearComparison();renderTracks()}
+$('fuelPanel').oninput=()=>{fuel=fuelInputs();clearComparison();renderTracks();updateHUD(true)}
 function showFuel(){
   const f=fuelPlan(prof,total,cfg.gs,fuel,d)
   const box=$('fuelDetails')
@@ -1331,6 +1341,8 @@ $('plan').onsubmit=async e=>{
       if(input.parentElement.hidden)continue
       if((input.id!=='usable'&&!input.value)||!input.checkValidity())throw Error('Check Flight profile and Fuel inputs.')
     }
+    const extra=extraMinutes()
+    if(!Number.isFinite(extra))throw Error('Use 0–180 whole extra minutes.')
     const settings=readSettings(),alts=levels(settings,$('levelFamily').value)
     for(const row of rows){
       row.points=terminalLegs(row.points,settings)
@@ -1370,6 +1382,7 @@ $('plan').onsubmit=async e=>{
       await reports
     }
     if(!active())return
+    if(extra)for(const r of measured)r.detour=budget(r.estimate,extra,fuel.cruiseBurn)
     const ranked=rank(measured.filter(r=>r.valid),obs)
     if(!ranked.length)throw Error('No level fits the climb, descent and runway gates. Check the profile, cruise filter or trip length.')
     const seen=new Set()
@@ -1388,6 +1401,11 @@ $('plan').onsubmit=async e=>{
       if(!r.missing&&r.low>=500&&!r.negative)card.append(node('div','TOC '+r.p.top.toFixed(1)+' · TOD '+r.p.tod.toFixed(1)+' NM from start'))
       const estimate=r.estimate
       if(estimate)card.append(node('div',Math.round(estimate.minutes)+' min · '+estimate.burn.toFixed(1)+' gal trip · '+estimate.required.toFixed(1)+' incl. reserve'+(estimate.margin<0?' · SHORT':'')))
+      if(r.detour){
+        const b=r.detour
+        const line=node(b.margin<0?'strong':'div','+'+extra+' min · '+Math.round(b.minutes)+' min total · '+b.required.toFixed(1)+' gal incl. reserve'+(b.margin<0?' · SHORT':'')+(timed?' · ETA '+stamp(departure+b.minutes*60000):''))
+        card.append(line)
+      }
       card.append(node('div','Peak '+fmt(r.peak)+' ft MSL · min gap '+(r.valid?fmt(r.low):'—')+' ft'))
       card.append(node('div','B/C/D: '+([...new Set(r.entries.map(e=>e.label.split(' · ').at(-1)))].join(', ')||'none modeled')))
       if(timed)card.append(node('div','ETA '+stamp(departure+r.p.at(r.nm).minutes*60000)))
@@ -1513,7 +1531,7 @@ function startGuide(initialVia){
     updateHUD(true)
   }
   resetClock()
-  const instance=mountGuide({
+  const instance=mountGuide({language,
     initialVia,
     state:()=>({via,comparisons,points,prof,cfg,db,total,fuel,runways,bands:allBands,holdTOD,checked,start,marks:timedMarks,
       terminalAlerts:checked?danger.events.filter(e=>(e.at<2||e.at>total-2)&&/^(Side terrain|Terrain) /.test(e.label)).map(e=>{
