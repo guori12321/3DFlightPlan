@@ -3,7 +3,7 @@ import {shelf} from './volumes.mjs?v=dash1'
 // In leg coordinates the route is the interval [0,1] on the x axis.
 // Pair all crossings of one polygon together: holes toggle parity, whereas
 // separate polygons (including overlapping ones) are unioned afterwards.
-function cut(rings,a,b,spans){
+export function cut(rings,a,b,spans){
   const [x,y]=a.p,dx=b.p[0]-x,dy=b.p[1]-y
   const len2=dx*dx+dy*dy,delta=b.at-a.at
   if(!len2||delta<=0)return

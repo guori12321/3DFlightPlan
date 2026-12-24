@@ -1,4 +1,4 @@
-import {labels} from './zh.mjs?v=lang1'
+import {labels} from './zh.mjs?v=avoid1'
 
 export function initialLanguage(query,saved,browser){
   return [query,saved].find(v=>v==='zh'||v==='en')||(/^zh\b/i.test(browser)?'zh':'en')
@@ -87,7 +87,7 @@ export function setupLanguage(onChange){
   let lang=initialLanguage(query,saved,navigator.language)
   // The bilingual guide and local track report render their own copy.
   // Skip externally sourced text, raw responses, identifiers and editable values.
-  const skip='#language,#guideToggle,#walkthrough,#map,#sectional,#trackResults,#delayResult,#savedRoutes,#radioNow,#localTracks,#player,.briefAnswer,code,textarea,script,style,svg,canvas,option:not([value])'
+  const skip='#avoidResults,#language,#guideToggle,#walkthrough,#map,#sectional,#trackResults,#delayResult,#savedRoutes,#radioNow,#localTracks,#player,.briefAnswer,code,textarea,script,style,svg,canvas,option:not([value])'
   const attributes=['aria-label','title','placeholder']
   const originals=new WeakMap()
   function update(node,attr=null){

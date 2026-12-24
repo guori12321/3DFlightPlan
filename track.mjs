@@ -89,7 +89,7 @@ function plot(log,plan,label){
   }
   return canvas
 }
-export function trackPanel(state,language){
+export function trackPanel(state,language,changed){
   const $=id=>document.getElementById(id)
   let logs=[],generation=0
   function render(){
@@ -147,12 +147,14 @@ export function trackPanel(state,language){
   $('trackInput').onchange=async e=>{
     const files=[...e.target.files].slice(0,2),key=++generation
     e.target.value=''
+    logs=[];render();changed(false)
     const next=await Promise.all(files.map(async file=>{
       try{if(file.size<=10485760)return readTrack(await file.text())}catch{/* invalid or discontinuous */}
       return null
     }))
-    if(key===generation){logs=next;render()}
+    if(key===generation){logs=next;render();changed(next.some(Boolean))}
   }
-  $('clearTracks').onclick=()=>{generation++;logs=[];render()}
+  $('clearTracks').onclick=()=>{generation++;logs=[];render();changed(false)}
+  render.logs=()=>logs.filter(Boolean)
   return render
 }

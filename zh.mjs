@@ -167,7 +167,7 @@ export const labels={
   "Reserve uses cruise burn, not a regulatory check. No alternate, delays, leaning or wind correction beyond your GS. Standalone pattern uses 80 kt and includes taxi.": "储备按巡航耗油估算，未核对法规。基础油量不含备降、延误、调贫或地速以外的风修正。独立本场按 80 kt 并含滑行。",
   "Risk review ·": "风险复核 ·",
   "loading": "加载中",
-  "DEM center and ±0.25 / 0.5 NM, ~0.1 NM spacing up to 500 NM. No obstacle, continuous corridor, actual aircraft performance, TFR or live weather checks. Margins are visual filters, not minima. B/C/D FAA geometry snapshot · Oct 2026. Check current charts and NOTAMs.": "地形沿中心线和两侧 0.25 / 0.5 NM 采样，间隔约 0.1 NM，限 500 NM。未检查障碍物、连续走廊、实机性能、TFR 或实时天气。余量为显示阈值，非最低标准。B/C/D 为 FAA 2026 年 10 月静态数据。请核对最新航图和 NOTAM。",
+  "DEM center and ±0.25 / 0.5 NM, ~0.1 NM spacing up to 500 NM. No obstacle, continuous corridor, actual aircraft performance, TFR or live weather checks. Margins are visual filters, not minima. B/C/D static FAA data · cycle changes 24 Dec 2026 09:01 UTC. Check current charts and NOTAMs.": "地形沿中心线和两侧 0.25 / 0.5 NM 采样，间隔约 0.1 NM，限 500 NM。未检查障碍物、连续走廊、实机性能、TFR 或实时天气。余量为显示阈值，非最低标准。B/C/D 为 FAA 静态数据，2026 年 12 月 24 日 09:01 UTC 换版。请核对最新航图和 NOTAM。",
   "Freezing level ft MSL (optional)": "冻结高度 ft MSL（选填）",
   "Compare with moisture and temperature along your flight. Icing can occur outside marked areas.": "结合沿线水汽和温度判断，标注区外也可能结冰。",
   "AWC icing ↗": "AWC 结冰 ↗",
@@ -178,7 +178,7 @@ export const labels={
   "First potential entry per area only. Check controlling facility, hours, exclusions, instructions and current charts. Not a call point or authorization. B requires clearance; establish two-way communications before C/D entry.": "仅列各空域首个可能进入点，请核对管制单位、时间、例外、指令及最新航图。非呼叫点或授权。B 需许可，进入 C/D 前需建立双向通信。",
   "Formats & map sources": "格式与地图来源",
   "Space-separated airport, navaid and fix IDs, DCT or decimal lat,lon. Include both airports. Expand airways and procedures first. Example: KRHV KLVK KTVL.": "用空格分隔机场、导航台和航点编号、DCT 或十进制纬度,经度。包含起降机场，先展开航路和程序。例如 KRHV KLVK KTVL。",
-  "FAA NASR · 26 Nov 2026 snapshot. Airspace retrieved 19 Dec 2026. Simulated profile and ground trace only. Your route is parsed locally; map providers receive your IP and viewed tile areas.": "FAA NASR · 2026 年 11 月 26 日快照，空域获取于 2026 年 12 月 19 日。仅模拟剖面和地面投影。本地解析航线，地图服务商可获取 IP 和查看的图块范围。",
+  "FAA NASR · 26 Nov 2026 snapshot. Static airspace data · verify cycle. Simulated profile and ground trace only. Your route is parsed locally; map providers receive your IP and viewed tile areas.": "FAA NASR · 2026 年 11 月 26 日快照，空域数据为静态快照，请核实周期。仅模拟剖面和地面投影。本地解析航线，地图服务商可获取 IP 和查看的图块范围。",
   "Landmarks:": "地标",
   "Credits & limitations ↗": "来源与限制 ↗",
   "Loading map…": "正在加载地图…",
@@ -433,4 +433,9 @@ Object.assign(labels,{
   "Requests map tiles from Iowa State. Latest mosaic on load, not a forecast. Age unknown, delayed or missing coverage. Toggle off/on to request again. Never use for storm avoidance.": "向 Iowa State 请求图块。加载时的最新拼图，非预报。时效未知，可能延迟或缺失。关闭后重新打开可刷新。禁止用于避让风暴。",
   "Request up to ten K-prefixed station IDs from NWS. Latest reports, not matched to ETA. TAF not issued at every station. Verify issue and valid times.": "向 NWS 请求最多十个以 K 开头的站点。最新报文未匹配 ETA。部分站点无 TAF。请核对发布时间和有效期。",
   "Cloud bases ft AGL. VV = vertical visibility, not fog depth. Reports over 75 min marked stale.": "云底 ft AGL。VV 为垂直能见度，非雾层厚度。超过 75 分钟的报文标记为过期。"
+})
+Object.assign(labels,{
+  'Compare detours':'综合避让规划',
+  'Checks terrain, airspace, FAA TFR graphics, noise, nearby airports, local annotations and optional weather. Adds trial fixes without removing yours. Load KML above for local time and fuel adjustments. No live traffic.':'比较地形、空域、FAA 临时禁飞区图形、降噪、邻近机场、本地标注和可选天气。保留原航点并插入试算点。可在上方导入 KML 修正用时和油量。无实时交通。',
+  'Scanning base route…':'正在分析基准航线…'
 })

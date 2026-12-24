@@ -1,10 +1,10 @@
 import {decode} from './weather.mjs'
 const tiles='https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/nexrad-n0q-900913/{z}/{x}/{y}.png'
 const attribution='<a href="https://mesonet.agron.iastate.edu/docs/nexrad_composites/">IEM NEXRAD · delayed</a>'
-const colors={wx:'#4ed9fa',notice:'#ff695e',divert:'#ffd46f'}
+const colors={special:'#ef79d2',wx:'#4ed9fa',notice:'#ff695e',divert:'#ffd46f'}
 const feature=({pos,title})=>({type:'Feature',properties:{title},geometry:{type:'Point',coordinates:pos}})
 export function overlays(state){
-  const data={notice:[],wx:[],divert:[]},groups={}
+  const data={special:[],notice:[],wx:[],divert:[]},groups={}
   let radar=false,raster,started=false
   const warn=()=>{document.getElementById('radarStatus').textContent='Radar tiles missing · coverage unknown'}
   const node=text=>{
@@ -25,7 +25,7 @@ export function overlays(state){
   }
   function update(key,items){
     const {map}=state(),id='dispatch-'+key
-    const features=data[key]=key==='notice'?items:items.map(feature)
+    const features=data[key]=(key==='notice'||key==='special')?items:items.map(feature)
     const json={type:'FeatureCollection',features}
     if(map.getSource(id))map.getSource(id).setData(json)
     else if(items.length){
@@ -36,7 +36,7 @@ export function overlays(state){
         map.addLayer({id:name,type,source:id,filter:['==',['geometry-type'],geometry],paint})
         if(type!=='line')map.on('click',name,e=>new maplibregl.Popup().setLngLat(e.lngLat).setDOMContent(node(e.features[0].properties.title)).addTo(map))
       }
-      if(key==='notice'){
+      if(key==='notice'||key==='special'){
         layer('fill',{'fill-color':color,'fill-opacity':.22},'Polygon')
         layer('line',{'line-color':color,'line-width':3},'Polygon')
       }

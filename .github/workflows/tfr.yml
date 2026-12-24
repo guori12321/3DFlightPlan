@@ -1,0 +1,36 @@
+name: Refresh FAA TFR graphics
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '13,43 * * * *'
+permissions:
+  contents: write
+concurrency: tfr-graphics
+jobs:
+  update:
+    if: github.repository == 'guori12321/3DFlightPlan' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate national graphical collection
+        run: python3 tfr_feed.py > "$RUNNER_TEMP/graphic.json"
+      - name: Publish only the validated collection on the data branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git init -q -b tfr-data "$RUNNER_TEMP/output"
+          cd "$RUNNER_TEMP/output"
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          gh auth setup-git
+          if [ -n "$(git ls-remote --heads origin refs/heads/tfr-data)" ]; then
+            git fetch --depth=1 origin tfr-data
+            git merge --ff-only FETCH_HEAD
+          fi
+          cp "$RUNNER_TEMP/graphic.json" graphic.json
+          git add graphic.json
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Update FAA graphical TFR snapshot' --allow-empty
+          git push origin HEAD:refs/heads/tfr-data

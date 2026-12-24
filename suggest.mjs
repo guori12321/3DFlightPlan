@@ -3,7 +3,7 @@ import {profile,reminders,locationAt} from './model.mjs?v=arrival2'
 import {fuelPlan} from './fuel.mjs?v=plan1'
 import {decode} from './weather.mjs'
 import {stations} from './airpath.mjs?v=warn1'
-import {sections} from './sections.mjs?v=dash1'
+import {sections} from './sections.mjs?v=avoid1'
 
 const scale=lat=>60*Math.cos(lat*Math.PI/180)
 const distance=([x,y],[u,v])=>Math.hypot((u-x)*scale((y+v)/2),60*(v-y))
@@ -47,6 +47,7 @@ export function stationsFor(rows,db,fields){
       const d=distance(p,db[id][0])
       if(d<limit){limit=d;station=id}
     }
+    if(station&&!chosen.has(station)&&chosen.size>=7)return
     if(station)chosen.add(station)
     return station
   }
@@ -119,16 +120,17 @@ export async function compareLevels(row,cfg,alts,fields,air,warm,sample,active,f
   const shelves=sections(points,air).filter(b=>!b.exclusion&&b.id==='B'&&b.floor!=null)
   return alts.map(alt=>{
     const p=profile(points,fields,{...cfg,alt})
-    let low=Infinity,negative=false
+    let low=Infinity,lowAt,negative=false,terminalSide=Infinity
     for(const {at,side,h} of traces){
       const margin=p.altitude(at)-h,terminal=Math.min(at,nm-at)<=2
       if(margin<(Math.min(at,nm-at)<.6?-30:0)&&(!side||!terminal))negative=true
-      if(!terminal)low=Math.min(low,margin)
+      if(terminal&&side)terminalSide=Math.min(terminalSide,margin)
+      if(!terminal&&margin<low){low=margin;lowAt=at}
     }
     const entries=reminders(points,air,p,0).filter(e=>e.entry!=null)
     const close=shelves.some(b=>[b.lo,b.hi,...p.breaks,p.tod,...points.map(v=>v.at)].some(d=>d!=null&&d>=b.lo&&d<=b.hi&&b.floor-p.altitude(d)>=0&&b.floor-p.altitude(d)<=500))
     const estimate=fuel&&fuelPlan(p,nm,cfg.gs,fuel)
-    return {...row,alt,p,estimate,peak,low,negative,missing,valid:p.valid,close,entries}
+    return {...row,alt,p,estimate,peak,low,lowAt,terminalSide,negative,missing,valid:p.valid,close,entries}
   })
 }
 export function rank(results,obs,now=Date.now()){

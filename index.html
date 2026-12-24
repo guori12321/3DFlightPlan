@@ -10,12 +10,12 @@
 <link rel="apple-touch-icon" sizes="180x180" href="./assets/relief-touch.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.css">
 <link rel="stylesheet" href="./style.css?v=relief1">
-<link rel="stylesheet" href="./flight.css?v=lang1">
+<link rel="stylesheet" href="./flight.css?v=avoid1">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.15.0/dist/maplibre-gl.js"></script>
 <link rel="stylesheet" href="./dispatch.css?v=arch1">
-<script type="module" src="./app.js?v=lang1"></script>
+<script type="module" src="./app.js?v=avoid1"></script>
 </head>
 <body>
 <header><div class="brand"><img src="./assets/relief.png" alt="" width="36" height="36"><strong>3DFlightPlan</strong></div><nav id="tools" aria-label="Flight planning">
@@ -124,6 +124,8 @@
 <small id="timeHint"></small>
 <label><input type="checkbox" id="useReports" checked> <span id="wxMode">Check nearby station reports</span></label>
 <small id="wxPrivacy">Up to 7 station IDs sent to NWS. Not a forecast.</small>
+<label id="avoidLabel"><input type="checkbox" id="avoidance"> Compare detours</label>
+<small id="avoidHint" hidden>Checks terrain, airspace, FAA TFR graphics, noise, nearby airports, local annotations and optional weather. Adds trial fixes without removing yours. Load KML above for local time and fuel adjustments. No live traffic.</small>
 <button class="primary" id="compare">Plan my route</button>
 </form>
 <div role="alert" id="error"></div>
@@ -207,7 +209,7 @@
 </details>
 <details id="riskPanel"><summary>Risk review · <span id="riskCount">loading</span></summary>
 <div id="riskList"></div>
-<p>DEM center and ±0.25 / 0.5 NM, ~0.1 NM spacing up to 500 NM. No obstacle, continuous corridor, actual aircraft performance, TFR or live weather checks. Margins are visual filters, not minima. B/C/D FAA geometry snapshot · Oct 2026. Check current charts and NOTAMs.</p>
+<p>DEM center and ±0.25 / 0.5 NM, ~0.1 NM spacing up to 500 NM. No obstacle, continuous corridor, actual aircraft performance, TFR or live weather checks. Margins are visual filters, not minima. B/C/D static FAA data · cycle changes 24 Dec 2026 09:01 UTC. Check current charts and NOTAMs.</p>
 <label>Freezing level ft MSL (optional)<input type="number" min="0" max="40000" step="100" id="freeze" placeholder="Unknown"></label>
 <p>Compare with moisture and temperature along your flight. Icing can occur outside marked areas. <a href="https://aviationweather.gov/gfa/?tab=ice" target="_blank" rel="noopener">AWC icing ↗</a> · <a target="_blank" rel="noopener" href="https://aviationweather.gov/api/data/gairmet?format=geojson&amp;hazard=ice">Open ICE GeoJSON ↗</a></p>
 <label>Import AWC ICE GeoJSON<input type="file" id="iceFile" accept=".json,.geojson,application/json"></label>
@@ -217,7 +219,7 @@
 <small>First potential entry per area only. Check controlling facility, hours, exclusions, instructions and current charts. Not a call point or authorization. B requires clearance; establish two-way communications before C/D entry.</small></details>
 <details><summary>Formats &amp; map sources</summary>
 Space-separated airport, navaid and fix IDs, DCT or decimal lat,lon. Include both airports. Expand airways and procedures first. Example: KRHV KLVK KTVL.
-<p>FAA NASR · 26 Nov 2026 snapshot. Airspace retrieved 19 Dec 2026. Simulated profile and ground trace only. Your route is parsed locally; map providers receive your IP and viewed tile areas.</p>
+<p>FAA NASR · 26 Nov 2026 snapshot. Static airspace data · verify cycle. Simulated profile and ground trace only. Your route is parsed locally; map providers receive your IP and viewed tile areas.</p>
 <p>Landmarks: <a href="https://openfreemap.org/">OpenFreeMap</a> · <a href="https://openmaptiles.org/">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></p>
 <a href="https://github.com/guori12321/3DFlightPlan#sources">Credits &amp; limitations ↗</a>
 </details>

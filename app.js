@@ -1,11 +1,14 @@
-import {setupLanguage} from './i18n.mjs?v=lang1'
-import {trackPanel,budget} from './track.mjs?v=lang1'
+import {zoneData,zoneOverlay} from './zones.mjs?v=avoid1'
+import {alternatives,pairedOffsets,assess,surroundings,scenarioWeather} from './avoidance.mjs?v=avoid1'
+import {comparisonPanel} from './compare-panel.mjs?v=avoid1'
+import {setupLanguage} from './i18n.mjs?v=avoid1'
+import {trackPanel,budget} from './track.mjs?v=avoid1'
 import {guideOptions,guideRoutes,guideRoute,climbMargins,mountGuide} from './guide.mjs?v=lang1'
 let guide
 import {localNotes} from './arrival.mjs?v=arrival2'
 const winds=new Map()
 let terrainStatus='Sampling terrain',holdTOD=true
-import {setupDispatch} from './dispatch.mjs?v=arrival2'
+import {setupDispatch} from './dispatch.mjs?v=avoid1'
 import {setupLibrary} from './navtools.mjs?v=arrival2'
 import {archerDefaults} from './performance.mjs?v=arrival2'
 import {setupBrief} from './brief.mjs?v=arrival2'
@@ -13,14 +16,14 @@ import {fuelPlan} from './fuel.mjs?v=plan1'
 import {flank,evaluateProximity,groupAlerts,nextAlert} from './proximity.mjs?v=dash1'
 import {editor} from './edit-route.mjs?v=bay4'
 let routeEditor
-import {planRows,levels,stationsFor,compareLevels,rank} from './suggest.mjs?v=lang1'
+import {planRows,levels,stationsFor,compareLevels,rank,weatherFlags} from './suggest.mjs?v=avoid1'
 import {landmarks,glyphs} from './landmarks.mjs?v=near3'
 import {calls} from './radio.mjs?v=arrival2'
 import {radioPanel} from './radio-panel.mjs?v=arrival2'
 import {pattern,withArrival,withDeparture,demoRunway} from './pattern.mjs?v=arrival2'
 let drill=null,returnAt=0
 import {nearest,tone,tones,readout,sameLayer} from './nearest.mjs?v=dash1'
-import {sections} from './sections.mjs?v=dash1'
+import {sections} from './sections.mjs?v=avoid1'
 import {parse} from './route.mjs'
 import {controls, courseAt, wrap, frameQueue, motionQuality} from './camera.mjs?v=north1'
 import {drawVolumes,palette} from './volumes.mjs?v=dash1'
@@ -32,7 +35,7 @@ let fields,airspace,runways,original,prof,events=[],labels=[],cfg,runwayPairs=[]
 const collection=features=>({type:'FeatureCollection',features})
 const line=coordinates=>({type:'Feature',properties:{},geometry:{type:'LineString',coordinates}})
 async function load(name){
-  const res=await fetch('./'+name+'.gz'+(name==='brief'?'?v=arrival2':''))
+  const res=await fetch('./'+name+'.gz'+(name==='brief'?'?v=arrival2':name==='zones'?'?v=avoid1':''))
   if(!res.ok)throw Error('Cannot load '+name)
   const bytes=new Uint8Array(await res.arrayBuffer())
   return new Response(bytes[0]===31?new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')):bytes).json()
@@ -348,6 +351,7 @@ function preview(practice=null){
     $('backRoute').hidden=!drill
     document.body.classList.toggle('practice',!!drill)
     prep.resetWeather()
+    prep.showZones([])
     pause()
     clearTimeout(airspaceTimer)
     airspacePopup?.remove()
@@ -425,8 +429,10 @@ $('play').onclick=()=>{
   last=performance.now()
   schedule()
 }
+const nextCycle=Date.parse('2026-12-24T09:01Z')
+const nextBCD=Date.now()>=nextCycle
 async function init(){
-  ;[db,fields,airspace,runways]=await Promise.all(['fixes','airports','airspace','runways'].map(load))
+  ;[db,fields,airspace,runways]=await Promise.all(['fixes','airports',nextBCD?'airspace-261224':'airspace','runways'].map(load))
   map=new maplibregl.Map({container:'map',center:[-122,37.8],zoom:8,maxZoom:16,maxPitch:80,pixelRatio:fullRatio,maxTileCacheSize:96,attributionControl:false,
     bounds:[[-122.7,37.25],[-121.7,38.35]],maxBounds:[[-132,17],[-59,56]],
     style:{version:8,glyphs,sources:{
@@ -885,12 +891,16 @@ $('range').onclick=()=>{
 }
 const fuelInputs=()=>Object.fromEntries([...document.querySelectorAll('#fuelPanel input')].map(e=>[e.id,e.value&&e.checkValidity()?Number(e.value):NaN]))
 let fuel=fuelInputs()
-const language=setupLanguage(()=>{guide?.render();renderTracks()})
+let redrawComparison
+const language=setupLanguage(()=>{guide?.render();renderTracks();redrawComparison?.()})
 const extraMinutes=()=>$('extraMinutes').checkValidity()?$('extraMinutes').valueAsNumber:NaN
 const renderTracks=trackPanel(()=>({
   points:drill?[]:points,extra:extraMinutes(),gph:fuel.cruiseBurn,
   estimate:prof&&total?fuelPlan(prof,total,cfg.gs,fuel):null
-}),language)
+}),language,loaded=>{
+  if(loaded){$('avoidance').checked=true;$('avoidHint').hidden=false}
+  clearComparison()
+})
 $('extraMinutes').oninput=()=>{clearComparison();renderTracks()}
 $('fuelPanel').oninput=()=>{fuel=fuelInputs();clearComparison();renderTracks();updateHUD(true)}
 function showFuel(){
@@ -1182,20 +1192,23 @@ $('alert').onclick=()=>{
   $('riskPanel').open=true
   $('riskPanel').scrollIntoView({block:'nearest'})
 }
-$('freeze').onchange=()=>{if(total)publishRisks()}
+$('freeze').onchange=()=>{clearComparison();if(total)publishRisks()}
 $('iceFile').onchange=async e=>{
   const file=e.target.files[0]
   if(!file)return
+  clearComparison()
   ice=[]
   try{
     if(file.size>2000000)throw Error('File too large')
     ice=parseIce(JSON.parse(await file.text()))
     $('iceStatus').textContent='User snapshot · '+ice.length+' polygons · '+ice[0].properties.validTime+' · not live. Check validity!'
   }catch(err){$('iceStatus').textContent='Not loaded: '+err.message}
+  clearComparison()
   if(total)publishRisks()
 }
 let compareJob=0
 function clearComparison(){
+  redrawComparison=null
   compareJob++
   forecastJob?.abort()
   $('results').replaceChildren()
@@ -1213,6 +1226,7 @@ function syncDraft(){
 }
 $('route').oninput=()=>{guide?.remove();guide=null;clearComparison();syncDraft()}
 $('useReports').onchange=clearComparison
+$('avoidance').onchange=()=>{clearComparison();$('avoidHint').hidden=!$('avoidance').checked}
 const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
 import {loadForecasts,timedWeather,stamp} from './forecast.mjs?v=arrival2'
 let forecastJob,wxPins=[],timedMarks=[],departureUTC=null
@@ -1277,6 +1291,8 @@ function chooseMode(pair){
   $('planHint').textContent=pair?'Compare direct and offset routes · 10–250 NM.':'Keep your fixes. Compare cruise levels on this route.'
   $('compare').textContent=pair?'Build flight plans':'Plan my route'
   if(pair){
+    $('avoidance').checked=true
+    $('avoidHint').hidden=false
     const ids=$('route').value.trim().split(/\s+/)
     $('airportFrom').value=ids[0]
     $('airportTo').value=ids.at(-1)
@@ -1336,6 +1352,7 @@ $('plan').onsubmit=async e=>{
   try{
     $('error').textContent=''
     const text=plannerMode==='route'?$('route').value:$('airportFrom').value.trim()+' '+$('airportTo').value.trim()
+    const combined=$('avoidance').checked
     const rows=planRows(text,plannerMode,db,fields)
     for(const input of document.querySelectorAll('#settings input,#fuelPanel input')){
       if(input.parentElement.hidden)continue
@@ -1351,18 +1368,48 @@ $('plan').onsubmit=async e=>{
     }
     const departure=takeoff(),timed=departure!=null,weather=$('useReports').checked
     if(timed&&(!Number.isFinite(departure)||departure<Date.now()-60000))throw Error('Choose a future takeoff or clear the time for current reports.')
+    const measured=[]
+    const evaluate=async row=>{
+      const profiles=await compareLevels(row,settings,alts,fields,airspace,warm,sample,active,fuel)
+      return combined?profiles.filter(r=>r.valid&&r.estimate).map(r=>assess(r,settings,fuel,extra,ice,
+        $('freeze').value&&$('freeze').checkValidity()?Number($('freeze').value):null)):profiles
+    }
+    let context
+    if(combined){
+      results.textContent='Scanning base route…'
+      const [airports,zones]=await Promise.all([load('brief').then(data=>data.airports).catch(()=>null),zoneData(load,departure)])
+      if(!active())return
+      zones.bcd=nextBCD?'24 Dec 2026':'29 Oct 2026'
+      if(!nextBCD&&(departure??Date.now())>=nextCycle)zones.valid=false
+      context={items:prep.annotations(),runways,airports,zones,db,fields,logs:renderTracks.logs()}
+      const base=rows[0]
+      Object.assign(base,surroundings(base.points,context))
+      measured.push(...await evaluate(base))
+      if(!active())return
+      const offsets=alternatives(base,measured,db)
+      const pairs=plannerMode==='route'?pairedOffsets(base,offsets,db):[]
+      for(const row of [...offsets,...pairs]){
+        if(rows.some(v=>v.route===row.route))continue
+        row.points=terminalLegs(row.points,settings)
+        row.nm=row.points.at(-1).at
+        if(row.nm<=500)rows.push(row)
+      }
+      for(const row of rows.slice(1))Object.assign(row,surroundings(row.points,context))
+    }
     const ids=timed?[]:stationsFor(rows,db,fields),obs=new Map()
+    // Baseline profiles predate station selection for the entire comparison.
+    if(combined&&!timed)for(const r of measured){r.wx=rows[0].wx;r.gaps=rows[0].gaps}
     const reports=weather&&!timed?Promise.all(ids.map(async id=>{
       try{
         const res=await fetch('https://api.weather.gov/stations/'+id+'/observations/latest',{signal:AbortSignal.timeout(8500)})
         if(res.ok)obs.set(id,(await res.json()).properties)
       }catch{/* Missing reports are explicit review flags. */}
     })):Promise.resolve()
-    const measured=[]
     for(const [i,row] of rows.entries()){
+      if(combined&&!i)continue
       if(!active())return
       results.textContent='Checking '+(i+1)+' / '+rows.length+' · terrain & airspace…'
-      measured.push(...await compareLevels(row,settings,alts,fields,airspace,warm,sample,active,fuel))
+      measured.push(...await evaluate(row))
     }
     if(!active())return
     if(timed){
@@ -1375,16 +1422,36 @@ $('plan').onsubmit=async e=>{
       if(!active())return
       for(const r of measured)if(r.valid){
         r.checkpoints=rows.find(v=>v.route===r.route).checkpoints
-        r.forecast=grids?timedWeather(r,grids,departure):{issues:[],missing:true,notes:[]}
+        r.forecast=grids?(combined?scenarioWeather:timedWeather)(r,grids,departure):{issues:[],missing:true,notes:[]}
       }
     }else{
       results.textContent='Checking station reports…'
       await reports
     }
     if(!active())return
-    if(extra)for(const r of measured)r.detour=budget(r.estimate,extra,fuel.cruiseBurn)
-    const ranked=rank(measured.filter(r=>r.valid),obs)
+    if(!combined&&extra)for(const r of measured)r.detour=budget(r.estimate,extra,fuel.cruiseBurn)
+    const ranked=combined?measured.map(r=>({...r,wx:r.forecast??weatherFlags(r,obs)})):rank(measured.filter(r=>r.valid),obs)
     if(!ranked.length)throw Error('No level fits the climb, descent and runway gates. Check the profile, cruise filter or trip length.')
+    function review(r){
+      chooseMode(false)
+      $('alt').value=r.alt
+      $('route').value=r.route
+      $('flightPanel').scrollTop=0
+      preview()
+      if(total&&!$('error').textContent){
+        overview()
+        if(combined)prep.showZones(zoneOverlay(r))
+        useTimed(r,departure)
+      }
+    }
+    if(combined){
+      const root=node('div','')
+      results.replaceChildren(root)
+      redrawComparison=comparisonPanel(root,{rows,profiles:ranked,logs:context.logs,language,review,
+        weather,departure,zones:context.zones,count:rows.length*alts.length,areas:context.items.length})
+      results.scrollIntoView({block:'start'})
+      return
+    }
     const seen=new Set()
     const options=ranked.filter(r=>{
       if(plannerMode==='route')return true
@@ -1417,17 +1484,7 @@ $('plan').onsubmit=async e=>{
         card.append(details)
       }
       const button=node('button','Review in 3D · '+fmt(r.alt)+' ft')
-      button.onclick=()=>{
-        chooseMode(false)
-        $('alt').value=r.alt
-        $('route').value=r.route
-        $('flightPanel').scrollTop=0
-        preview()
-        if(total&&!$('error').textContent){
-          overview()
-          useTimed(r,departure)
-        }
-      }
+      button.onclick=()=>review(r)
       card.append(button);results.append(card)
     }
     results.scrollIntoView({block:'start'})
@@ -1485,6 +1542,7 @@ function terrainHUD(pos){
 }
 new ResizeObserver(()=>{if(map&&prof){map.resize();updateHUD(true);if(follow&&!flat)schedule()}}).observe($('map'))
 const prep=setupDispatch(load,()=>({map,chart,points,prof,cfg,fields,total,d,fuel,db,preset,aircraftName,time:takeoff(),pause,
+  annotationsChanged:clearComparison,
   showMap(){closePane();hideBrief()},
   jump(at){closePane();hideBrief();follow=true;seek(at)}
 }))

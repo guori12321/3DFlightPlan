@@ -3,7 +3,7 @@ import {navlog,nearby} from './navtools.mjs?v=arrival2'
 import {fuelPlan} from './fuel.mjs?v=plan1'
 import {locationAt,offset} from './model.mjs?v=arrival2'
 import {windTriangle,windAt,levels,balance,customLimits,limits172,atmosphere,short172,daylight,darkness,diversion,notices} from './planning.mjs?v=arrival2'
-import {overlays,json,station,reportTitle} from './dispatch-layers.mjs?v=arch1'
+import {overlays,json,station,reportTitle} from './dispatch-layers.mjs?v=avoid1'
 
 const $=id=>document.getElementById(id),finite=Number.isFinite
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -299,7 +299,7 @@ export function setupDispatch(load,state){
       try{
         const next=notices(input)
         if(items.length+next.length>250)throw Error('Clear overlays first · 250 maximum.')
-        items.push(...next);shown=$('dShow').checked=true;draw()
+        items.push(...next);s.annotationsChanged();shown=$('dShow').checked=true;draw()
       }catch(e){$('dErr').textContent=e.message}
     }
     $('dPin').onclick=()=>{
@@ -316,7 +316,7 @@ export function setupDispatch(load,state){
         if(current()){add(input);$('dFile').value=''}
       }catch{if(current())$('dErr').textContent='Cannot read GeoJSON.'}
     }
-    $('dClear').onclick=()=>{items=[];draw()}
+    $('dClear').onclick=()=>{items=[];s.annotationsChanged();draw()}
     $('dShow').onchange=e=>{shown=e.target.checked;draw()};draw()
   }
 
@@ -362,7 +362,7 @@ export function setupDispatch(load,state){
       reports.forEach((r,i)=>{if(list[i])list[i].textContent=r.title+(r.pos?'':'\nNo unique map position')})
     }
   },60000)
-  return {reports:()=>reports,chartReady:layers.chartReady,resetWeather(){
+  return {showZones:items=>layers.update('special',items),annotations:()=>items.slice(),reports:()=>reports,chartReady:layers.chartReady,resetWeather(){
     reports=[];updateReports()
   },refresh(){
     $('openPrep').disabled=$('wx').disabled=false
