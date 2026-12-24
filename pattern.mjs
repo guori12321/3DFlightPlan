@@ -204,7 +204,11 @@ export function withDeparture(route,pair,field,cfg){
   const climb=climbPlan(field,Math.ceil(gate/1000)*1000,cfg)
   const length=Math.max(dist(start,end)+.8,(climb?.distanceAt(gate)??0)+.01)
   const exit=offset(start,axis,length),next=route[1].p
-  const out=[{...route[0],p:start},{id:pet?'1,500 MSL gate':'Climb '+r,p:exit,noise:true,gate}]
+  const out=[{...route[0],p:start,departureRunway:r}]
+  // The physical far end is distinct from a displaced landing threshold.
+  // Keep it in playback and inspection without presuming a liftoff point.
+  if(airport==='O22')out.push({id:'RWY '+r+' end',p:end,noise:true})
+  out.push({id:pet?'1,500 MSL gate':'Climb '+r,p:exit,noise:true,gate})
   const change=direction(exit,next)-axis
   const radius=Math.min(.42,dist(exit,next)/4)
   if(radius>.04&&Math.cos(change)<.98){

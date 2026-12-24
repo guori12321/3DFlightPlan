@@ -634,3 +634,4 @@ header #language{flex:none;position:static;width:auto;margin:0;padding:6px 9px;m
 #avoidResults article button{margin:10px 0 0;background:#85e5d1;color:#092b32}
 #avoidResults strong{margin:6px 0}
 #avoidResults details{margin:8px 0}
+#avoidResults .compareMore{font-size:12px;color:#98e6dc;background:#142f40;padding:7px 10px;margin:3px 0 9px}

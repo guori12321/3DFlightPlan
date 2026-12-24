@@ -1,4 +1,6 @@
 export const labels={
+  'Searching terrain corridors…':'正在搜索低地形走廊…',
+  'RWY 17 end':'跑道 17 末端','RWY 35 end':'跑道 35 末端','RWY 29 end':'跑道 29 末端',
   "3DFlightPlan · Fly it before you fly it": "3DFlightPlan · 飞前预演",
   "Flight planning": "飞行规划",
   "Flight plan": "飞行计划",
@@ -436,6 +438,6 @@ Object.assign(labels,{
 })
 Object.assign(labels,{
   'Compare detours':'综合避让规划',
-  'Checks terrain, airspace, FAA TFR graphics, noise, nearby airports, local annotations and optional weather. Adds trial fixes without removing yours. Load KML above for local time and fuel adjustments. No live traffic.':'比较地形、空域、FAA 临时禁飞区图形、降噪、邻近机场、本地标注和可选天气。保留原航点并插入试算点。可在上方导入 KML 修正用时和油量。无实时交通。',
+  'Compare terrain corridors, descent rates, airspace margins, noise and FAA TFR graphics. Keeps your fixes. Optional KML helps rank similar paths locally. No live traffic.':'比较地形走廊、下降率、空域侧距、降噪与 FAA 临时限制图形。保留原航点，可在本机用 KML 辅助排序。无实时交通。',
   'Scanning base route…':'正在分析基准航线…'
 })

@@ -1,6 +1,7 @@
+import {corridorFit,noiseAreas,noiseSpans} from './corridor.mjs?v=corr1'
 import {zoneSpans,zoneChecks} from './zones.mjs?v=avoid1'
 // Scenario comparisons, never a navigation solution. Track records affect
-// local estimates only, not candidate positions, tile keys or NWS requests.
+// local scores and costs only, never coordinates, tile keys or NWS requests.
 import {timedWeather} from './forecast.mjs?v=arrival2'
 import {parse} from './route.mjs'
 import {locationAt} from './model.mjs?v=arrival2'
@@ -44,7 +45,7 @@ export function historyFor(logs,points){
   })
   if(recorded.some(pair=>pair.some(v=>!v)))return null
   const residual=ends.map((e,j)=>Math.max(0,recorded.reduce((n,row)=>n+row[j].bend,0)/same.length-e.bend))
-  return {count:same.length,span,ends,residual,minutes:mean(l=>l.minutes),nm:mean(l=>l.nm)}
+  return {fit:corridorFit(same,points),count:same.length,span,ends,residual,minutes:mean(l=>l.minutes),nm:mean(l=>l.nm)}
 }
 
 export function totals(r,cfg,fuel,extra){
@@ -92,6 +93,7 @@ export function surroundings(points,{items,runways,airports,db,fields,logs,zones
   const ids=[points[0].id,points.at(-1).id]
   const local=ids.flatMap(id=>localNotes(id,runways)).filter(v=>!v.wind)
   const noise=local.map(v=>({...closest(points,v.p),name:v.text})).sort((a,b)=>a.nm-b.nm)
+  const polygons=noiseAreas(local),noiseHits=noiseSpans(points,polygons)
   const nearby=[]
   // Geometric proxy only. Aircraft presence and airfield activity are unknown.
   if(airports){
@@ -105,7 +107,7 @@ export function surroundings(points,{items,runways,airports,db,fields,logs,zones
   }
   const turns=points.slice(1,-1).filter((v,i)=>!v.curve&&!v.noise&&!v.pattern&&
     Math.abs((v.bearing-points[i].bearing+540)%360-180)>105)
-  return {spans:zoneSpans(points,zones?.features||[]),noise,nearby,trafficUnknown:!airports,notices:annotationHits(points,items),
+  return {spans:zoneSpans(points,zones?.features||[]),noise,polygons,noiseHits,nearby,trafficUnknown:!airports,notices:annotationHits(points,items),
     history:historyFor(logs,points),turns}
 }
 
@@ -127,7 +129,9 @@ export function alternatives(base,profiles,db,limit=4){
   for(const v of ref?.iceHits||[])add(v.at,'ice')
   for(const v of ref?.zones||[])if(v.level===1)add(v.at,'special')
   for(const v of ref?.entries||[])if(v.entry>2&&v.entry<base.nm-3)add(v.entry,'airspace')
+  for(const v of base.noiseHits||[])add(v.at,'noise')
   for(const v of base.noise)if(v.nm<=2)add(v.at,'noise')
+  for(const v of ref?.margins||[])if(v.edge<1)add(v.at,'airspace')
   for(const v of base.nearby)add(v.at,'airport')
   add(ref?.lowAt,'terrain')
   add(base.nm/2,'offset')
@@ -204,6 +208,8 @@ export function assess(r,cfg,fuel,extra,ice,freeze){
   if(freeze!=null&&r.alt>=freeze)flags.push('freeze')
   if(air.length)flags.push('air')
   if(r.close)flags.push('bravo')
+  if(r.margins?.[0]?.edge<1)flags.push('lateral')
+  if(r.noiseHits?.length)flags.push('polygon')
   if(r.noise.some(v=>v.nm<=2))flags.push('noise')
   if(traffic.length)flags.push('traffic')
   if(r.trafficUnknown)flags.push('noAirports')
@@ -218,12 +224,26 @@ export function orderOptions(rows,sort='review'){
     if(r.wx.missing)flags.push('wxGap')
     const has=code=>Number(flags.includes(code))
     // Keep serious concerns ahead of convenience or proximity preferences.
+    const side=r.margins?.[0]?.edge??2
+    // Only the final arrival at the destination gets the endpoint exemption.
+    const unexpected=r.entries.filter((v,i)=>v.entry>0&&
+      !(i===r.entries.length-1&&v.label.endsWith(' '+r.points.at(-1).id))).length
+    const overlap=(r.noiseHits||[]).reduce((sum,v)=>sum+v.length,0)
+    // Quantize DEM and log differences. Small changes in the grid or GPS
+    // should not decide a ranking ahead of the major conflict checks.
     const priority=[has('restricted')+has('negative')+has('area')+has('dem')+has('classA'),
       has('negative')+has('dem')+has('fuel')+has('area')+has('ice')+
       Number(r.wx.severity===2)+Number(r.entries.some(v=>v.kind==='B')),
-      has('low')+has('turn')+has('wx')+has('wxGap')+has('bravo')+has('freeze')+has('side')+has('special'),
-      r.entries.filter(v=>v.entry>0).length+r.traffic.length+r.noise.filter(v=>v.nm<=2).length,
-      r.noise.reduce((n,v)=>n+Math.max(0,2-v.nm),0),-Math.min(1000,r.low),r.cost.minutes,r.cost.burn]
+      has('low'),has('turn')+has('wx')+has('wxGap')+has('bravo')+has('freeze')+has('side')+has('special'),
+      unexpected,side<.5?2:side<1?1:0,r.traffic.length,
+      -Math.floor(Math.min(1000,r.low)/100),-Math.floor(Math.min(1250,r.enroute??Infinity)/250),
+      r.noiseHits?.length||0,Math.round(overlap*10),
+      -Math.floor(Math.min(1500,r.enroute??Infinity)/250),
+      r.noise.filter(v=>v.nm<=2).length,
+      Math.round(r.noise.reduce((n,v)=>n+Math.max(0,2-v.nm),0)*10),
+      -Math.floor(Math.min(1250,r.downGap??Infinity)/250),
+      r.rateChange||0,Math.round((r.history?.fit??0)*2),
+      Math.floor(r.peak/500),r.cost.minutes,r.cost.burn]
     const prev=byRoute.get(r.route)
     if(!prev||lex(priority,prev.priority)<0)byRoute.set(r.route,{...r,priority,flags})
   }

@@ -1,4 +1,4 @@
-import {labels} from './zh.mjs?v=avoid1'
+import {labels} from './zh.mjs?v=corr1'
 
 export function initialLanguage(query,saved,browser){
   return [query,saved].find(v=>v==='zh'||v==='en')||(/^zh\b/i.test(browser)?'zh':'en')

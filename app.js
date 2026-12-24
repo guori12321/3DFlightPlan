@@ -1,28 +1,29 @@
+import {corridors,blends} from './corridor.mjs?v=corr1'
 import {zoneData,zoneOverlay} from './zones.mjs?v=avoid1'
-import {alternatives,pairedOffsets,assess,surroundings,scenarioWeather} from './avoidance.mjs?v=avoid1'
-import {comparisonPanel} from './compare-panel.mjs?v=avoid1'
-import {setupLanguage} from './i18n.mjs?v=avoid1'
+import {alternatives,pairedOffsets,assess,surroundings,scenarioWeather} from './avoidance.mjs?v=corr1'
+import {comparisonPanel} from './compare-panel.mjs?v=corr1'
+import {setupLanguage} from './i18n.mjs?v=corr1'
 import {trackPanel,budget} from './track.mjs?v=avoid1'
 import {guideOptions,guideRoutes,guideRoute,climbMargins,mountGuide} from './guide.mjs?v=lang1'
 let guide
 import {localNotes} from './arrival.mjs?v=arrival2'
 const winds=new Map()
 let terrainStatus='Sampling terrain',holdTOD=true
-import {setupDispatch} from './dispatch.mjs?v=avoid1'
+import {setupDispatch} from './dispatch.mjs?v=corr1'
 import {setupLibrary} from './navtools.mjs?v=arrival2'
 import {archerDefaults} from './performance.mjs?v=arrival2'
 import {setupBrief} from './brief.mjs?v=arrival2'
 import {fuelPlan} from './fuel.mjs?v=plan1'
-import {flank,evaluateProximity,groupAlerts,nextAlert} from './proximity.mjs?v=dash1'
+import {flank,evaluateProximity,groupAlerts,nextAlert} from './proximity.mjs?v=corr1'
 import {editor} from './edit-route.mjs?v=bay4'
 let routeEditor
-import {planRows,levels,stationsFor,compareLevels,rank,weatherFlags} from './suggest.mjs?v=avoid1'
+import {planRows,levels,stationsFor,compareLevels,rank,weatherFlags} from './suggest.mjs?v=corr1'
 import {landmarks,glyphs} from './landmarks.mjs?v=near3'
 import {calls} from './radio.mjs?v=arrival2'
 import {radioPanel} from './radio-panel.mjs?v=arrival2'
-import {pattern,withArrival,withDeparture,demoRunway} from './pattern.mjs?v=arrival2'
+import {pattern,withArrival,withDeparture,demoRunway} from './pattern.mjs?v=corr1'
 let drill=null,returnAt=0
-import {nearest,tone,tones,readout,sameLayer} from './nearest.mjs?v=dash1'
+import {nearest,tone,tones,readout,sameLayer} from './nearest.mjs?v=corr1'
 import {sections} from './sections.mjs?v=avoid1'
 import {parse} from './route.mjs'
 import {controls, courseAt, wrap, frameQueue, motionQuality} from './camera.mjs?v=north1'
@@ -301,7 +302,7 @@ function overview(){
 }
 function selectedRunway(id,control){
   if(control.dataset.airport===id)return control.value
-  if(id==='O22'&&control===$('outRunway'))return ''
+  // O22 uses the same editable runway 17 example for both ends.
   return demoRunway(id)
 }
 function terminalLegs(next,settings){
@@ -352,6 +353,7 @@ function preview(practice=null){
     document.body.classList.toggle('practice',!!drill)
     prep.resetWeather()
     prep.showZones([])
+    prep.showNoise([])
     pause()
     clearTimeout(airspaceTimer)
     airspacePopup?.remove()
@@ -1369,8 +1371,10 @@ $('plan').onsubmit=async e=>{
     const departure=takeoff(),timed=departure!=null,weather=$('useReports').checked
     if(timed&&(!Number.isFinite(departure)||departure<Date.now()-60000))throw Error('Choose a future takeoff or clear the time for current reports.')
     const measured=[]
+    let count=0
     const evaluate=async row=>{
-      const profiles=await compareLevels(row,settings,alts,fields,airspace,warm,sample,active,fuel)
+      const profiles=await compareLevels(row,settings,alts,fields,airspace,warm,sample,active,fuel,combined)
+      count+=profiles.length
       return combined?profiles.filter(r=>r.valid&&r.estimate).map(r=>assess(r,settings,fuel,extra,ice,
         $('freeze').value&&$('freeze').checkValidity()?Number($('freeze').value):null)):profiles
     }
@@ -1383,12 +1387,18 @@ $('plan').onsubmit=async e=>{
       if(!nextBCD&&(departure??Date.now())>=nextCycle)zones.valid=false
       context={items:prep.annotations(),runways,airports,zones,db,fields,logs:renderTracks.logs()}
       const base=rows[0]
+      context.runway=selectedRunway(base.points[0].id,$('outRunway'))
       Object.assign(base,surroundings(base.points,context))
       measured.push(...await evaluate(base))
       if(!active())return
       const offsets=alternatives(base,measured,db)
       const pairs=plannerMode==='route'?pairedOffsets(base,offsets,db):[]
-      for(const row of [...offsets,...pairs]){
+      results.textContent='Searching terrain corridors…'
+      const search=await corridors(base,db,warm,sample,active)
+      if(!active())return
+      context.incomplete=search.incomplete
+      const refined=blends(base,offsets,pairs,search.out,db)
+      for(const row of [...offsets,...pairs,...search.out,...refined]){
         if(rows.some(v=>v.route===row.route))continue
         row.points=terminalLegs(row.points,settings)
         row.nm=row.points.at(-1).at
@@ -1435,12 +1445,16 @@ $('plan').onsubmit=async e=>{
     function review(r){
       chooseMode(false)
       $('alt').value=r.alt
+      if(combined)$('fpm').value=r.fpm
       $('route').value=r.route
       $('flightPanel').scrollTop=0
       preview()
       if(total&&!$('error').textContent){
         overview()
-        if(combined)prep.showZones(zoneOverlay(r))
+        if(combined){
+          prep.showZones(zoneOverlay(r))
+          prep.showNoise(r.polygons)
+        }
         useTimed(r,departure)
       }
     }
@@ -1448,7 +1462,7 @@ $('plan').onsubmit=async e=>{
       const root=node('div','')
       results.replaceChildren(root)
       redrawComparison=comparisonPanel(root,{rows,profiles:ranked,logs:context.logs,language,review,
-        weather,departure,zones:context.zones,count:rows.length*alts.length,areas:context.items.length})
+        weather,departure,zones:context.zones,count,areas:context.items.length,runway:context.runway,incomplete:context.incomplete})
       results.scrollIntoView({block:'start'})
       return
     }

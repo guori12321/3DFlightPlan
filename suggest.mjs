@@ -1,3 +1,4 @@
+import {sideSamples,sideMargins} from './corridor.mjs?v=corr1'
 import {parse} from './route.mjs'
 import {profile,reminders,locationAt} from './model.mjs?v=arrival2'
 import {fuelPlan} from './fuel.mjs?v=plan1'
@@ -93,7 +94,13 @@ export function levels(cfg,family){
 export async function terrainCheck(row,cfg,fields,air,warm,sample,active){
   return (await compareLevels(row,cfg,[cfg.alt],fields,air,warm,sample,active))[0]
 }
-export async function compareLevels(row,cfg,alts,fields,air,warm,sample,active,fuel){
+// Keep the entered rate first. Alternate rates are comparison-only until
+// explicitly applied in 3D. Never extrapolate outside this trial range.
+export function trialRates(fpm){
+  return [...new Set([fpm,Math.round(fpm*.8),Math.round(fpm*1.2)]
+    .filter(x=>x===fpm||x>=300&&x<=700))]
+}
+export async function compareLevels(row,cfg,alts,fields,air,warm,sample,active,fuel,adaptive=false){
   const {points,nm}=row
   const traces=[]
   const samples=stations(points,.1)
@@ -117,21 +124,36 @@ export async function compareLevels(row,cfg,alts,fields,air,warm,sample,active,f
       traces.push({at,side,h})
     }
   }
-  const shelves=sections(points,air).filter(b=>!b.exclusion&&b.id==='B'&&b.floor!=null)
-  return alts.map(alt=>{
-    const p=profile(points,fields,{...cfg,alt})
+  const xs=points.map(v=>v.p[0]),ys=points.map(v=>v.p[1])
+  const west=Math.min(...xs),east=Math.max(...xs),south=Math.min(...ys),north=Math.max(...ys)
+  const local=air.filter(({properties:v})=>{
+    if(!v.bounds)return true
+    const [w,s,e,n]=v.bounds
+    return w<=east+.07&&e>=west-.07&&s<=north+.04&&n>=south-.04
+  })
+  const shelves=sections(points,local).filter(b=>!b.exclusion&&b.id==='B'&&b.floor!=null)
+  const lateral=adaptive?sideSamples(points,samples,local):[]
+  const rates=adaptive?trialRates(cfg.fpm):[cfg.fpm]
+  const end=points.find(v=>v.pattern)?.at??nm
+  return alts.flatMap(alt=>rates.map(fpm=>{
+    const p=profile(points,fields,{...cfg,alt,fpm})
+    const margins=sideMargins(lateral,p)
+    let enroute=Infinity,downGap=Infinity
     let low=Infinity,lowAt,negative=false,terminalSide=Infinity
     for(const {at,side,h} of traces){
       const margin=p.altitude(at)-h,terminal=Math.min(at,nm-at)<=2
       if(margin<(Math.min(at,nm-at)<.6?-30:0)&&(!side||!terminal))negative=true
+      if(at>=5&&at<=nm-5)enroute=Math.min(enroute,margin)
+      if(!terminal&&at>=p.tod&&at<=end)downGap=Math.min(downGap,margin)
       if(terminal&&side)terminalSide=Math.min(terminalSide,margin)
       if(!terminal&&margin<low){low=margin;lowAt=at}
     }
-    const entries=reminders(points,air,p,0).filter(e=>e.entry!=null)
+    const entries=reminders(points,local,p,0).filter(e=>e.entry!=null)
     const close=shelves.some(b=>[b.lo,b.hi,...p.breaks,p.tod,...points.map(v=>v.at)].some(d=>d!=null&&d>=b.lo&&d<=b.hi&&b.floor-p.altitude(d)>=0&&b.floor-p.altitude(d)<=500))
     const estimate=fuel&&fuelPlan(p,nm,cfg.gs,fuel)
-    return {...row,alt,p,estimate,peak,low,lowAt,terminalSide,negative,missing,valid:p.valid,close,entries}
-  })
+    return {...row,alt,p,estimate,peak,low,lowAt,terminalSide,negative,missing,valid:p.valid,close,entries,
+      fpm,rateChange:Math.abs(fpm-cfg.fpm),margins,enroute,downGap}
+  }))
 }
 export function rank(results,obs,now=Date.now()){
   return results.map(r=>{

@@ -13,7 +13,7 @@ export function tone(hit,alt){
 const ftNM=6076.12
 // Local tangent plane (NM). Count holes by parity and measure distance
 // to a segment, not the closest vertex or axis-aligned bounding box.
-function footprint(rings,[lon,lat],k){
+export function footprint(rings,[lon,lat],k){
   let inside=false,edge=Infinity
   for(const ring of rings){
     if(ring.length<3)continue

@@ -1,4 +1,4 @@
-import {nearest,readout} from './nearest.mjs?v=dash1'
+import {nearest,readout} from './nearest.mjs?v=corr1'
 const classes=new Set('BCD')
 export function flank(track,index){
   const a=track[Math.max(0,index-1)].p,b=track[Math.min(track.length-1,index+1)].p,[x,y]=track[index].p

@@ -3,7 +3,7 @@ import {navlog,nearby} from './navtools.mjs?v=arrival2'
 import {fuelPlan} from './fuel.mjs?v=plan1'
 import {locationAt,offset} from './model.mjs?v=arrival2'
 import {windTriangle,windAt,levels,balance,customLimits,limits172,atmosphere,short172,daylight,darkness,diversion,notices} from './planning.mjs?v=arrival2'
-import {overlays,json,station,reportTitle} from './dispatch-layers.mjs?v=avoid1'
+import {overlays,json,station,reportTitle} from './dispatch-layers.mjs?v=corr1'
 
 const $=id=>document.getElementById(id),finite=Number.isFinite
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -362,7 +362,7 @@ export function setupDispatch(load,state){
       reports.forEach((r,i)=>{if(list[i])list[i].textContent=r.title+(r.pos?'':'\nNo unique map position')})
     }
   },60000)
-  return {showZones:items=>layers.update('special',items),annotations:()=>items.slice(),reports:()=>reports,chartReady:layers.chartReady,resetWeather(){
+  return {showNoise:items=>layers.update('noise',items),showZones:items=>layers.update('special',items),annotations:()=>items.slice(),reports:()=>reports,chartReady:layers.chartReady,resetWeather(){
     reports=[];updateReports()
   },refresh(){
     $('openPrep').disabled=$('wx').disabled=false
